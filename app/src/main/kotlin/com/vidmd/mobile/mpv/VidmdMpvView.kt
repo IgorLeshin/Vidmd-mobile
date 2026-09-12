@@ -1,0 +1,80 @@
+package com.vidmd.mobile.mpv
+
+import android.content.Context
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import `is`.xyz.mpv.MPVLib
+
+/**
+ * Trimmed port of mpv-android's BaseMPVView + the slice of MPVView's initOptions() this app
+ * needs, self-written rather than copied — the upstream classes pull in SharedPreferences,
+ * track/playlist/media-session management and other unrelated features (see Utils.kt) that
+ * this MVP has no use for. Only MPVLib.kt is vendored verbatim (it's the piece the native
+ * .so is hard-linked to). Owns the mpv lifecycle tied to this Surface: create/init on
+ * [initialize], attach/detach on the surface callbacks, destroy on [shutdown].
+ */
+class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
+
+    private var pendingFilePath: String? = null
+    private var surfaceReady = false
+
+    fun initialize() {
+        MPVLib.create(context.applicationContext)
+
+        MPVLib.setOptionString("config", "no")
+        MPVLib.setOptionString("gpu-context", "android")
+        MPVLib.setOptionString("opengl-es", "yes")
+        MPVLib.setOptionString("vo", "gpu")
+        MPVLib.setOptionString("hwdec", "mediacodec,mediacodec-copy")
+        MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+        MPVLib.setOptionString("ao", "audiotrack,opensles")
+        MPVLib.setOptionString("input-default-bindings", "yes")
+
+        MPVLib.init()
+
+        MPVLib.setOptionString("force-window", "no")
+        MPVLib.setOptionString("idle", "once")
+        MPVLib.setOptionString("save-position-on-quit", "no")
+
+        MPVLib.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_INT64)
+        MPVLib.observeProperty("duration/full", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        MPVLib.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+
+        holder.addCallback(this)
+    }
+
+    /** Loads immediately if the surface already exists, otherwise stashes for surfaceCreated. */
+    fun playFile(path: String) {
+        if (surfaceReady) {
+            MPVLib.command(arrayOf("loadfile", path))
+        } else {
+            pendingFilePath = path
+        }
+    }
+
+    fun shutdown() {
+        holder.removeCallback(this)
+        MPVLib.destroy()
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        MPVLib.attachSurface(holder.surface)
+        MPVLib.setOptionString("force-window", "yes")
+        surfaceReady = true
+        pendingFilePath?.let { path ->
+            MPVLib.command(arrayOf("loadfile", path))
+            pendingFilePath = null
+        }
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        MPVLib.setPropertyString("android-surface-size", "${width}x$height")
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        surfaceReady = false
+        MPVLib.setPropertyString("vo", "null")
+        MPVLib.setOptionString("force-window", "no")
+        MPVLib.detachSurface()
+    }
+}

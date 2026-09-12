@@ -1,0 +1,53 @@
+package com.vidmd.mobile.browser
+
+import com.vidmd.mobile.mediascan.VideoSniffer
+import java.io.File
+
+/**
+ * One-level directory listing, not the desktop's recursive scan_folder() — there's no
+ * playlist here, just "browse to a file and open it" (see plan's MVP scope).
+ *
+ * Requires MANAGE_EXTERNAL_STORAGE (checked by the caller before listDir is used) so
+ * this can use plain java.io.File instead of SAF/DocumentFile.
+ */
+class FileRepository {
+
+    fun listDir(dir: File): List<FileEntry> {
+        val children = dir.listFiles() ?: return emptyList()
+        return children
+            .map { file -> toEntry(file) }
+            .sortedWith(
+                compareBy<FileEntry> { !it.isDirectory }
+                    .then(Comparator { a, b -> naturalCompare(a.name, b.name) })
+            )
+    }
+
+    private fun toEntry(file: File): FileEntry {
+        val isVideo = when {
+            file.isDirectory -> false
+            VideoSniffer.isVideoFile(file.name) -> true
+            else -> VideoSniffer.probeVideoContent(file)
+        }
+        return FileEntry(
+            path = file.absolutePath,
+            name = file.name,
+            isDirectory = file.isDirectory,
+            isVideo = isVideo,
+        )
+    }
+
+    /** Splits into digit/non-digit runs so "clip2" sorts before "clip10". */
+    private fun naturalCompare(a: String, b: String): Int {
+        val partsA = Regex("(\\d+|\\D+)").findAll(a.lowercase()).map { it.value }.toList()
+        val partsB = Regex("(\\d+|\\D+)").findAll(b.lowercase()).map { it.value }.toList()
+        for (i in 0 until minOf(partsA.size, partsB.size)) {
+            val pa = partsA[i]
+            val pb = partsB[i]
+            val numA = pa.toLongOrNull()
+            val numB = pb.toLongOrNull()
+            val cmp = if (numA != null && numB != null) numA.compareTo(numB) else pa.compareTo(pb)
+            if (cmp != 0) return cmp
+        }
+        return partsA.size.compareTo(partsB.size)
+    }
+}
