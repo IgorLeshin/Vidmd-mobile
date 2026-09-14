@@ -17,4 +17,6 @@ interface MpvBackend {
     fun observeDurationMs(): Long?
     fun isPaused(): Boolean
     fun setPaused(paused: Boolean)
+    fun seekTo(ms: Long)
+    fun seekBy(deltaMs: Long)
 }

@@ -33,6 +33,14 @@ class NoOpMpvBackend : MpvBackend {
         this.paused = paused
     }
 
+    override fun seekTo(ms: Long) {
+        Log.w(TAG, "seekTo($ms) ignored — no backend")
+    }
+
+    override fun seekBy(deltaMs: Long) {
+        Log.w(TAG, "seekBy($deltaMs) ignored — no backend")
+    }
+
     companion object {
         private const val TAG = "NoOpMpvBackend"
     }

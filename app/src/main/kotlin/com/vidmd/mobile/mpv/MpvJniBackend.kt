@@ -47,6 +47,20 @@ class MpvJniBackend(private val view: VidmdMpvView) : MpvBackend, MPVLib.EventOb
         MPVLib.setPropertyBoolean("pause", paused)
     }
 
+    override fun seekTo(ms: Long) {
+        // "exact" over the faster keyframe-snapping default: this app's whole point is
+        // frame-accurate review, so a scrub landing exactly where the user let go matters more
+        // than shaving a few hundred ms off a seek that only fires once per drag release.
+        MPVLib.command(arrayOf("seek", (ms / 1000.0).toString(), "absolute+exact"))
+    }
+
+    override fun seekBy(deltaMs: Long) {
+        // "relative", not "current cached position ± delta": mpv tracks its own authoritative
+        // position, so repeated quick jumps (e.g. tapping ±3s a few times in a row, faster than
+        // the ~200ms position-poll tick) can't drift from staleness in our cached positionMs.
+        MPVLib.command(arrayOf("seek", (deltaMs / 1000.0).toString(), "relative+exact"))
+    }
+
     /** Call once this backend is no longer in use (e.g. leaving PlayerScreen). */
     fun release() {
         MPVLib.removeObserver(this)

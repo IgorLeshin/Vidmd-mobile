@@ -61,6 +61,10 @@ class MpvController(
 
     fun durationMs(): Long? = backend.observeDurationMs()
 
+    fun seekTo(ms: Long) = backend.seekTo(ms)
+
+    fun seekBy(deltaMs: Long) = backend.seekBy(deltaMs)
+
     /** Pinch-zoom step; focus fractions are the gesture centroid relative to the view center. */
     fun onScale(factor: Double, focusXFrac: Double, focusYFrac: Double) {
         _zoomPan.value = ZoomPanMath.zoomAt(_zoomPan.value, factor, focusXFrac, focusYFrac)

@@ -1,68 +1,105 @@
 package com.vidmd.mobile.player
 
+import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vidmd.mobile.mpv.MpvJniBackend
 import com.vidmd.mobile.mpv.VidmdMpvView
 
 /**
- * Video surface + gesture layer + a minimal control bar (play/pause, prev/next frame,
- * reset-zoom, timecode) — the desktop's VideoWidget + the transport/frame-nav blocks of
- * control_bar.py, trimmed to the plan's MVP scope (no seek bar, volume, speed, AB-loop).
+ * Video surface + gesture layer + a bottom overlay (seek bar/timecode, and — while paused — a
+ * full control row: play/pause, prev/next frame, reset-zoom, open-browser) — the desktop's
+ * VideoWidget + the transport/frame-nav blocks of control_bar.py, trimmed to this app's scope
+ * (no volume, speed, AB-loop). Tap handling and auto-hide timing live in PlayerViewModel (see
+ * TapAction/TapGestureClassifier/AutoHideTimer) — this composable only renders state and
+ * forwards raw gestures.
  */
 @Composable
 fun PlayerScreen(
     path: String,
-    viewModel: PlayerViewModel = viewModel(),
+    onBrowse: () -> Unit,
+    onSettings: () -> Unit,
 ) {
+    // Compose's default (factory-less) viewModel() only knows how to supply Application/
+    // SavedStateHandle constructor params — it has no idea how to satisfy PlayerViewModel's
+    // extra MpvBackend param, and silently fails to construct the ViewModel at all (crashing
+    // the moment a video is opened). An explicit factory sidesteps that guesswork entirely.
+    val application = LocalContext.current.applicationContext as Application
+    val viewModel: PlayerViewModel = viewModel(
+        factory = viewModelFactory { initializer { PlayerViewModel(application) } },
+    )
+
     val isPlaying by viewModel.isPlaying.collectAsState()
     val zoomPan by viewModel.zoomPan.collectAsState()
     val positionMs by viewModel.positionMs.collectAsState()
     val durationMs by viewModel.durationMs.collectAsState()
+    val controlsVisible by viewModel.controlsVisible.collectAsState()
+    val seekBarVisible by viewModel.seekBarVisible.collectAsState()
 
     LaunchedEffect(path) { viewModel.open(path) }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        var jniBackend by remember { mutableStateOf<MpvJniBackend?>(null) }
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 VidmdMpvView(context).apply {
                     initialize()
-                    viewModel.attachBackend(MpvJniBackend(this))
+                    val backend = MpvJniBackend(this)
+                    jniBackend = backend
+                    viewModel.attachBackend(backend)
                 }
             },
-            onRelease = { view -> view.shutdown() },
+            onRelease = { view ->
+                jniBackend?.release()
+                view.shutdown()
+            },
         )
 
         // NOTE: two separate pointerInput gesture detectors on one node can fight over event
-        // consumption (double-tap vs. transform gestures) — revisit once this has been tried
-        // on a real device (pinch-zoom + double-tap-to-reset over the mpv Surface).
+        // consumption — validated empirically on-device though: a tap without movement doesn't
+        // get consumed by detectTransformGestures, so it reaches the tap detector below fine.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -79,38 +116,63 @@ fun PlayerScreen(
                     }
                 }
                 .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { viewModel.resetZoom() })
+                    detectTapGestures(onTap = { offset -> viewModel.onTap(zoneOf(offset.x, size.width)) })
                 },
         )
 
-        Row(
+        // In portrait, the system nav bar/gesture area sits right where this bar would — without
+        // this padding it renders (and receives touches) underneath it and looks unresponsive.
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .windowInsetsPadding(WindowInsets.navigationBars),
         ) {
-            IconButton(onClick = viewModel::prevFrame) {
-                Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous frame", tint = Color.White)
-            }
-            IconButton(onClick = viewModel::togglePlayPause) {
-                Icon(
-                    if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = Color.White,
+            if (controlsVisible || seekBarVisible) {
+                SeekBar(
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    onDragStart = viewModel::onSeekBarDragStart,
+                    onDragEnd = { ms -> viewModel.seekTo(ms); viewModel.onSeekBarDragEnd() },
                 )
             }
-            IconButton(onClick = viewModel::nextFrame) {
-                Icon(Icons.Filled.SkipNext, contentDescription = "Next frame", tint = Color.White)
+            if (controlsVisible) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    IconButton(onClick = onBrowse) {
+                        Icon(Icons.Filled.Folder, contentDescription = "Open browser", tint = Color.White)
+                    }
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
+                    }
+                    IconButton(onClick = viewModel::jumpBack) {
+                        Icon(Icons.Filled.FastRewind, contentDescription = "Jump back", tint = Color.White)
+                    }
+                    IconButton(onClick = viewModel::prevFrame) {
+                        Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous frame", tint = Color.White)
+                    }
+                    IconButton(onClick = viewModel::togglePlayPause) {
+                        Icon(
+                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Color.White,
+                        )
+                    }
+                    IconButton(onClick = viewModel::nextFrame) {
+                        Icon(Icons.Filled.SkipNext, contentDescription = "Next frame", tint = Color.White)
+                    }
+                    IconButton(onClick = viewModel::jumpForward) {
+                        Icon(Icons.Filled.FastForward, contentDescription = "Jump forward", tint = Color.White)
+                    }
+                    IconButton(onClick = viewModel::resetZoom) {
+                        Icon(Icons.Filled.ZoomOutMap, contentDescription = "Reset zoom", tint = Color.White)
+                    }
+                }
             }
-            IconButton(onClick = viewModel::resetZoom) {
-                Icon(Icons.Filled.ZoomOutMap, contentDescription = "Reset zoom", tint = Color.White)
-            }
-            Text(
-                text = "${fmtMs(positionMs)} / ${fmtMs(durationMs)}",
-                color = Color.White,
-                modifier = Modifier.align(Alignment.CenterVertically).padding(start = 8.dp),
-            )
         }
     }
 }
