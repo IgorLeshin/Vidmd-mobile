@@ -1,5 +1,6 @@
 package com.vidmd.mobile.browser
 
+import android.content.Context
 import com.vidmd.mobile.mediascan.VideoSniffer
 import java.io.File
 
@@ -11,6 +12,25 @@ import java.io.File
  * this can use plain java.io.File instead of SAF/DocumentFile.
  */
 class FileRepository {
+
+    companion object {
+        /**
+         * One root per mounted storage volume (primary "internal storage" plus any SD card),
+         * so the browser isn't limited to Environment.getExternalStorageDirectory()'s primary
+         * volume. getExternalFilesDirs() needs no permission and returns
+         * ".../Android/data/<pkg>/files" on each volume; climbing four parents from there
+         * lands on the volume's root — the same trick many apps use instead of the
+         * StorageVolume/StorageManager API, which needs reflection or API 30+ to get a path.
+         */
+        fun listStorageRoots(context: Context): List<File> =
+            context.getExternalFilesDirs(null)
+                .filterNotNull()
+                .mapNotNull { appFilesDir ->
+                    var root = appFilesDir
+                    repeat(4) { root = root.parentFile ?: return@mapNotNull null }
+                    root
+                }
+    }
 
     fun listDir(dir: File): List<FileEntry> {
         val children = dir.listFiles() ?: return emptyList()

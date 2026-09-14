@@ -19,14 +19,25 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
     private var surfaceReady = false
 
     fun initialize() {
+        // Otherwise the display dims/locks mid-playback like it would for any idle screen —
+        // Android has no idea a video is playing on this Surface. Android propagates this
+        // flag up to the window automatically while the view stays attached & visible, so it
+        // stops applying once PlayerScreen is left and this view is disposed.
+        keepScreenOn = true
+
         MPVLib.create(context.applicationContext)
 
         MPVLib.setOptionString("config", "no")
         MPVLib.setOptionString("gpu-context", "android")
         MPVLib.setOptionString("opengl-es", "yes")
         MPVLib.setOptionString("vo", "gpu")
-        MPVLib.setOptionString("hwdec", "mediacodec,mediacodec-copy")
-        MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+        // mpv's own manual: frame-back-step "can be very slow, sometimes it does not work at
+        // all, especially with ... hardware decoding enabled." Confirmed on-device: with
+        // hwdec on, backward stepping froze badly. This app's core use case is frame-accurate
+        // review, so software decode (reliable stepping) wins over hwdec (smoother normal
+        // playback, weaker on backward steps) — revisit with a runtime hwdec toggle if forward
+        // playback turns out too slow on weaker devices.
+        MPVLib.setOptionString("hwdec", "no")
         MPVLib.setOptionString("ao", "audiotrack,opensles")
         MPVLib.setOptionString("input-default-bindings", "yes")
 

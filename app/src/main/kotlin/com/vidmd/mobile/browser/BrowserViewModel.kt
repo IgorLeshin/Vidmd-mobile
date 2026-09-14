@@ -1,7 +1,7 @@
 package com.vidmd.mobile.browser
 
-import android.os.Environment
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,13 +11,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class BrowserViewModel(
-    private val repository: FileRepository = FileRepository(),
-    startDir: File = Environment.getExternalStorageDirectory(),
-) : ViewModel() {
+private const val ROOT_INTERNAL_LABEL = "Внутренняя память"
+private const val ROOT_REMOVABLE_LABEL = "SD-карта"
 
-    private val _currentDir = MutableStateFlow(startDir)
-    val currentDir: StateFlow<File> = _currentDir.asStateFlow()
+/**
+ * currentDir == null means "storage picker" — the virtual top level listing each mounted
+ * volume (see FileRepository.listStorageRoots), since a single Environment.getExternalStorageDirectory()
+ * root only ever pointed at internal storage and never surfaced an SD card.
+ */
+class BrowserViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = FileRepository()
+    private val roots: List<File> by lazy { FileRepository.listStorageRoots(getApplication()) }
+
+    private val _currentDir = MutableStateFlow<File?>(null)
+    val currentDir: StateFlow<File?> = _currentDir.asStateFlow()
 
     private val _entries = MutableStateFlow<List<FileEntry>>(emptyList())
     val entries: StateFlow<List<FileEntry>> = _entries.asStateFlow()
@@ -25,9 +33,6 @@ class BrowserViewModel(
     init {
         refresh()
     }
-
-    val canGoUp: Boolean
-        get() = _currentDir.value.parentFile != null
 
     fun open(entry: FileEntry) {
         if (entry.isDirectory) {
@@ -38,17 +43,29 @@ class BrowserViewModel(
     }
 
     fun goUp() {
-        _currentDir.value.parentFile?.let { parent ->
-            _currentDir.value = parent
-            refresh()
-        }
+        val dir = _currentDir.value ?: return
+        _currentDir.value = if (isStorageRoot(dir)) null else dir.parentFile
+        refresh()
     }
+
+    private fun isStorageRoot(dir: File): Boolean = roots.any { it.absolutePath == dir.absolutePath }
 
     private fun refresh() {
         val dir = _currentDir.value
         viewModelScope.launch {
-            val listed = withContext(Dispatchers.IO) { repository.listDir(dir) }
-            _entries.value = listed
+            _entries.value = withContext(Dispatchers.IO) {
+                if (dir == null) rootEntries() else repository.listDir(dir)
+            }
         }
     }
+
+    private fun rootEntries(): List<FileEntry> =
+        roots.mapIndexed { index, root ->
+            val label = when {
+                index == 0 -> ROOT_INTERNAL_LABEL
+                roots.size == 2 -> ROOT_REMOVABLE_LABEL
+                else -> "$ROOT_REMOVABLE_LABEL ${index}"
+            }
+            FileEntry(path = root.absolutePath, name = label, isDirectory = true, isVideo = false)
+        }
 }

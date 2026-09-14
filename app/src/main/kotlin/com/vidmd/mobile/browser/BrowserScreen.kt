@@ -1,5 +1,6 @@
 package com.vidmd.mobile.browser
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -35,13 +36,20 @@ fun BrowserScreen(
 ) {
     val currentDir by viewModel.currentDir.collectAsState()
     val entries by viewModel.entries.collectAsState()
+    // Derived from the already-collected State (not viewModel's raw StateFlow.value) so Compose
+    // actually recomposes the arrow's visibility when the directory changes — reading a plain
+    // property backed by StateFlow.value directly inside a composable isn't a tracked read and
+    // silently goes stale, which is what made the "up" arrow not work before this fix.
+    val canGoUp = currentDir != null
+
+    BackHandler(enabled = canGoUp) { viewModel.goUp() }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(currentDir.name.ifEmpty { currentDir.path }) },
+                title = { Text(currentDir?.let { dir -> dir.name.ifEmpty { dir.path } } ?: "Хранилище") },
                 navigationIcon = {
-                    if (viewModel.canGoUp) {
+                    if (canGoUp) {
                         IconButton(onClick = viewModel::goUp) {
                             Icon(Icons.Filled.ArrowUpward, contentDescription = "Up")
                         }
