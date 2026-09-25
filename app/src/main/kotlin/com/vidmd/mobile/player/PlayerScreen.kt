@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -71,6 +72,7 @@ fun PlayerScreen(
     )
 
     val isPlaying by viewModel.isPlaying.collectAsState()
+    val isLooping by viewModel.isLooping.collectAsState()
     val zoomPan by viewModel.zoomPan.collectAsState()
     val positionMs by viewModel.positionMs.collectAsState()
     val durationMs by viewModel.durationMs.collectAsState()
@@ -170,6 +172,13 @@ fun PlayerScreen(
                     }
                     IconButton(onClick = viewModel::resetZoom) {
                         Icon(Icons.Filled.ZoomOutMap, contentDescription = "Reset zoom", tint = Color.White)
+                    }
+                    IconButton(onClick = viewModel::toggleLoop) {
+                        Icon(
+                            Icons.Filled.Repeat,
+                            contentDescription = if (isLooping) "Disable loop" else "Loop video",
+                            tint = if (isLooping) Color.Cyan else Color.White,
+                        )
                     }
                 }
             }

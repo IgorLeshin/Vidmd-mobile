@@ -23,6 +23,10 @@ class NoOpMpvBackend : MpvBackend {
         Log.w(TAG, "setPropertyDouble($name=$value) ignored — no backend")
     }
 
+    override fun setPropertyString(name: String, value: String) {
+        Log.w(TAG, "setPropertyString($name=$value) ignored — no backend")
+    }
+
     override fun observePositionMs(): Long? = null
 
     override fun observeDurationMs(): Long? = null

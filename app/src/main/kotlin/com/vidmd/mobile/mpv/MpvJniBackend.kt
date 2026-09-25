@@ -36,6 +36,10 @@ class MpvJniBackend(private val view: VidmdMpvView) : MpvBackend, MPVLib.EventOb
         MPVLib.setPropertyDouble(name, value)
     }
 
+    override fun setPropertyString(name: String, value: String) {
+        MPVLib.setPropertyString(name, value)
+    }
+
     override fun observePositionMs(): Long? = positionMs
 
     override fun observeDurationMs(): Long? = durationMs

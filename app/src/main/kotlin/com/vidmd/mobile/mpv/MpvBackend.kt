@@ -13,6 +13,7 @@ interface MpvBackend {
     fun loadFile(path: String)
     fun command(vararg args: String)
     fun setPropertyDouble(name: String, value: Double)
+    fun setPropertyString(name: String, value: String)
     fun observePositionMs(): Long?
     fun observeDurationMs(): Long?
     fun isPaused(): Boolean

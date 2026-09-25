@@ -36,6 +36,7 @@ class PlayerViewModel(
     val durationMs: StateFlow<Long> = _durationMs.asStateFlow()
 
     val isPlaying: StateFlow<Boolean> = controller.isPlaying
+    val isLooping: StateFlow<Boolean> = controller.isLooping
     val zoomPan: StateFlow<ZoomPanState> = controller.zoomPan
 
     // Full control row: visible while paused, auto-hides ~2s after playback resumes. Driven off
@@ -76,6 +77,8 @@ class PlayerViewModel(
     fun open(path: String) = controller.open(path)
 
     fun togglePlayPause() = controller.togglePlayPause()
+
+    fun toggleLoop() = controller.toggleLoop()
 
     fun nextFrame() = controller.nextFrame()
 

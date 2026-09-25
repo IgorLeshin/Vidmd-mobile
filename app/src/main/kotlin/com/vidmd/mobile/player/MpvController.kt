@@ -28,6 +28,9 @@ class MpvController(
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
+    private val _isLooping = MutableStateFlow(false)
+    val isLooping: StateFlow<Boolean> = _isLooping.asStateFlow()
+
     private var lastRequestedPath: String? = null
 
     // frame-step/frame-back-step block on mpv's core (seek + re-decode) — run off the main
@@ -39,6 +42,7 @@ class MpvController(
     fun attachBackend(newBackend: MpvBackend) {
         backend = newBackend
         lastRequestedPath?.let { newBackend.loadFile(it) }
+        newBackend.setPropertyString("loop-file", if (_isLooping.value) "inf" else "no")
     }
 
     fun open(path: String) {
@@ -51,6 +55,12 @@ class MpvController(
         val nowPaused = !backend.isPaused()
         backend.setPaused(nowPaused)
         _isPlaying.value = !nowPaused
+    }
+
+    fun toggleLoop() {
+        val looping = !_isLooping.value
+        _isLooping.value = looping
+        backend.setPropertyString("loop-file", if (looping) "inf" else "no")
     }
 
     fun nextFrame() = frameStep.nextFrame()
