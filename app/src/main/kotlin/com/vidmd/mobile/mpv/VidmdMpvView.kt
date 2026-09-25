@@ -72,9 +72,17 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
         MPVLib.attachSurface(holder.surface)
         MPVLib.setOptionString("force-window", "yes")
         surfaceReady = true
-        pendingFilePath?.let { path ->
+        val path = pendingFilePath
+        if (path != null) {
             MPVLib.command(arrayOf("loadfile", path))
             pendingFilePath = null
+        } else {
+            // Re-attaching to an already-loaded file (e.g. after screen lock/unlock destroyed
+            // and recreated the Surface) — surfaceDestroyed() forced vo="null" to disable
+            // rendering safely, so it must be restored here or playback continues decoding with
+            // no video output (black screen, but otherwise "alive": audio keeps playing, the
+            // position poll keeps advancing).
+            MPVLib.setPropertyString("vo", "gpu")
         }
     }
 
