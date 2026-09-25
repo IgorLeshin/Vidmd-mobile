@@ -4,11 +4,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Accent disc + play glyph, kept inside the adaptive-icon safe zone (inner ~66dp circle). -->
+    <!-- Asymmetric chevron (V trimmed top-left toward a checkmark), kept inside the
+         adaptive-icon safe zone (inner ~66dp circle). Deliberately abstract — no play glyph. -->
     <path
-        android:fillColor="#4C8DFF"
-        android:pathData="M24,54 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0 z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M44,38 L44,70 L70,54 Z" />
+        android:pathData="M40,45 L54,76 L74,32"
+        android:strokeColor="#F1F2F5"
+        android:strokeWidth="14"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>
