@@ -148,9 +148,6 @@ fun PlayerScreen(
                     IconButton(onClick = onBrowse) {
                         Icon(Icons.Filled.Folder, contentDescription = "Open browser", tint = Color.White)
                     }
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
-                    }
                     IconButton(onClick = viewModel::jumpBack) {
                         Icon(Icons.Filled.FastRewind, contentDescription = "Jump back", tint = Color.White)
                     }
@@ -170,15 +167,18 @@ fun PlayerScreen(
                     IconButton(onClick = viewModel::jumpForward) {
                         Icon(Icons.Filled.FastForward, contentDescription = "Jump forward", tint = Color.White)
                     }
-                    IconButton(onClick = viewModel::resetZoom) {
-                        Icon(Icons.Filled.ZoomOutMap, contentDescription = "Reset zoom", tint = Color.White)
-                    }
                     IconButton(onClick = viewModel::toggleLoop) {
                         Icon(
                             Icons.Filled.Repeat,
                             contentDescription = if (isLooping) "Disable loop" else "Loop video",
                             tint = if (isLooping) Color.Cyan else Color.White,
                         )
+                    }
+                    IconButton(onClick = viewModel::resetZoom) {
+                        Icon(Icons.Filled.ZoomOutMap, contentDescription = "Reset zoom", tint = Color.White)
+                    }
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
                     }
                 }
             }
