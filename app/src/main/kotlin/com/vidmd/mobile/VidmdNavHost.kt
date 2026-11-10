@@ -1,6 +1,7 @@
 package com.vidmd.mobile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -9,14 +10,11 @@ import androidx.navigation.navArgument
 import com.vidmd.mobile.browser.BrowserScreen
 import com.vidmd.mobile.player.PlayerScreen
 import com.vidmd.mobile.settings.SettingsScreen
-import java.net.URLDecoder
-import java.net.URLEncoder
 
 private const val ROUTE_BROWSER = "browser"
 private const val ROUTE_PLAYER = "player/{encodedPath}"
 private const val ROUTE_SETTINGS = "settings"
 private const val ARG_ENCODED_PATH = "encodedPath"
-private const val CHARSET = "UTF-8"
 
 @Composable
 fun VidmdNavHost() {
@@ -25,19 +23,21 @@ fun VidmdNavHost() {
     NavHost(navController = navController, startDestination = ROUTE_BROWSER) {
         composable(ROUTE_BROWSER) {
             BrowserScreen(
-                onOpenVideo = { path ->
-                    val encoded = URLEncoder.encode(path, CHARSET)
-                    navController.navigate("player/$encoded")
-                },
+                onOpenVideo = { path -> navController.navigate("player/${NavPathCodec.encode(path)}") },
             )
         }
         composable(
             route = ROUTE_PLAYER,
             arguments = listOf(navArgument(ARG_ENCODED_PATH) { type = NavType.StringType }),
         ) { backStackEntry ->
-            val encoded = backStackEntry.arguments?.getString(ARG_ENCODED_PATH).orEmpty()
+            val path = NavPathCodec.decode(backStackEntry.arguments?.getString(ARG_ENCODED_PATH).orEmpty())
+            if (path == null) {
+                // Can't happen with routes built by NavPathCodec.encode — just don't crash.
+                LaunchedEffect(Unit) { navController.popBackStack() }
+                return@composable
+            }
             PlayerScreen(
-                path = URLDecoder.decode(encoded, CHARSET),
+                path = path,
                 // BrowserScreen is still on the back stack with its ViewModel intact, still
                 // showing the folder this video was opened from — popping back to it is enough,
                 // no need to thread a "start dir" argument through.
