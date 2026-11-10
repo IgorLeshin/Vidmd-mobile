@@ -1,6 +1,27 @@
 package com.vidmd.mobile.player
 
+import android.app.Activity
 import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -78,8 +99,34 @@ fun PlayerScreen(
     val durationMs by viewModel.durationMs.collectAsState()
     val controlsVisible by viewModel.controlsVisible.collectAsState()
     val seekBarVisible by viewModel.seekBarVisible.collectAsState()
+    val protectedState by viewModel.protectedState.collectAsState()
+    val isProtectedFile by viewModel.isProtectedFile.collectAsState()
 
     LaunchedEffect(path) { viewModel.open(path) }
+
+    val activity = LocalContext.current.findActivity()
+
+    // A protected video's frame must not end up in the Recents card (the system snapshots the
+    // window when the app is left). Screenshots stay allowed — only the Recents snapshot is
+    // suppressed, and only while a protected file is open on this screen.
+    DisposableEffect(activity, isProtectedFile) {
+        activity?.setRecentsScreenshotEnabled(!isProtectedFile)
+        onDispose { activity?.setRecentsScreenshotEnabled(true) }
+    }
+
+    // Backgrounded / screen locked → forget the PIN and unload a protected file. Observes the
+    // *activity's* lifecycle, not the nav entry's: navigating to Settings also stops the nav
+    // entry, and that must not count as leaving the app. Config changes are ignored too.
+    DisposableEffect(activity) {
+        val owner = activity as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) {
+                viewModel.onAppBackgrounded()
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         var jniBackend by remember { mutableStateOf<MpvJniBackend?>(null) }
@@ -184,4 +231,69 @@ fun PlayerScreen(
             }
         }
     }
+
+    when (val state = protectedState) {
+        is ProtectedFileState.PinRequired -> PinDialog(
+            state = state,
+            onSubmit = viewModel::submitPin,
+            onCancel = onBrowse,
+        )
+        is ProtectedFileState.Error -> AlertDialog(
+            onDismissRequest = onBrowse,
+            title = { Text("Защищённый файл") },
+            text = { Text("Не удалось открыть защищённый файл ${state.fileName}:\n${state.reason}") },
+            confirmButton = { TextButton(onClick = onBrowse) { Text("OK") } },
+        )
+        ProtectedFileState.None -> Unit
+    }
+}
+
+/** PIN prompt for a protected file — the desktop's `vmde_ui._ask_pin()` / `ensure_unlocked()`. */
+@Composable
+private fun PinDialog(
+    state: ProtectedFileState.PinRequired,
+    onSubmit: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var pin by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    // A failed attempt clears the field, like the desktop's re-prompt.
+    LaunchedEffect(state.wrongPin) { if (state.wrongPin) pin = "" }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    val submit = { if (!state.checking) onSubmit(pin) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Защищённый файл") },
+        text = {
+            Column {
+                if (state.wrongPin) Text("Неверный PIN.", color = Color(0xFFE53935))
+                Text("Введите PIN для защищённого файла\n${state.fileName}")
+                Spacer(Modifier.size(12.dp))
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { pin = it },
+                    enabled = !state.checking,
+                    singleLine = true,
+                    label = { Text("PIN") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    modifier = Modifier.focusRequester(focus),
+                )
+                if (state.checking) {
+                    Spacer(Modifier.size(12.dp))
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = submit, enabled = !state.checking) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Отмена") } },
+    )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

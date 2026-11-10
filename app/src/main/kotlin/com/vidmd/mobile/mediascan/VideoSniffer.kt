@@ -1,6 +1,7 @@
 package com.vidmd.mobile.mediascan
 
 import android.webkit.MimeTypeMap
+import com.vidmd.mobile.vmde.VmdeFormat
 import java.io.File
 import java.io.IOException
 
@@ -15,25 +16,40 @@ object VideoSniffer {
         "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm",
         "ts", "m2ts", "m4v", "3gp", "ogv", "mpg", "mpeg",
         "m2v", "mts", "vob", "rm", "rmvb", "divx", "xvid",
+        VmdeFormat.EXTENSION,
     )
+
+    /** Result of [probeVideoContent]: is it playable, and is it a protected `.vmde` file. */
+    data class Probe(val isVideo: Boolean, val isProtected: Boolean)
 
     fun isVideoFile(name: String): Boolean = extensionOf(name) in KNOWN_VIDEO_EXTS
 
-    fun probeVideoContent(file: File): Boolean {
+    /** By extension only — no disk I/O (the browser's cheap path, like isVideoFile). */
+    fun isProtectedByName(name: String): Boolean = extensionOf(name) == VmdeFormat.EXTENSION
+
+    /**
+     * For files whose extension isn't in [KNOWN_VIDEO_EXTS]: MIME by extension, then the
+     * 16-byte magic sniff. A protected file under any extension is detected here by its
+     * `VIDMDENC` magic (like the desktop's probe_video_content()).
+     */
+    fun probeVideoContent(file: File): Probe {
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extensionOf(file.name))
-        if (mime != null && mime.startsWith("video/")) return true
+        if (mime != null && mime.startsWith("video/")) return Probe(isVideo = true, isProtected = false)
 
         val header = try {
             file.inputStream().use { it.readNBytes(16) }
         } catch (_: IOException) {
-            return false
+            return Probe(isVideo = false, isProtected = false)
         }
-        return matchesKnownContainer(header)
+        return Probe(isVideo = matchesKnownContainer(header), isProtected = VmdeFormat.hasMagic(header))
     }
 
     /** Same 16-byte magic signatures as probe_video_content() in media_scan.py. */
     internal fun matchesKnownContainer(header: ByteArray): Boolean {
         val n = header.size
+
+        // Protected Vidmd file (.vmde under any extension)
+        if (VmdeFormat.hasMagic(header)) return true
 
         // MP4 / MOV / M4V: ftyp / wide / mdat / moov at offset 4
         if (n >= 8 && header.regionMatches(4, "ftyp") ||

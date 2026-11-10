@@ -26,4 +26,21 @@ class FileRepositoryTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `vmde files are listed as protected videos`() {
+        val dir = Files.createTempDirectory("vidmd-repo-test").toFile()
+        try {
+            dir.resolve("a.vmde").createNewFile()
+            dir.resolve("b.mp4").createNewFile()
+
+            val entries = FileRepository().listDir(dir)
+
+            assertEquals(listOf("a.vmde", "b.mp4"), entries.map { it.name })
+            assertEquals(listOf(true, true), entries.map { it.isVideo })
+            assertEquals(listOf(true, false), entries.map { it.isProtected })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

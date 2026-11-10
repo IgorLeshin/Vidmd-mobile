@@ -43,16 +43,21 @@ class FileRepository {
     }
 
     private fun toEntry(file: File): FileEntry {
-        val isVideo = when {
-            file.isDirectory -> false
-            VideoSniffer.isVideoFile(file.name) -> true
+        // Same cheap-first order as before: a known extension never costs a disk read, so a
+        // protected file renamed to e.g. ".mp4" lists as a plain video (PlayerViewModel still
+        // recognizes it by magic when it's opened). Only unknown extensions get sniffed.
+        val probe = when {
+            file.isDirectory -> VideoSniffer.Probe(isVideo = false, isProtected = false)
+            VideoSniffer.isVideoFile(file.name) ->
+                VideoSniffer.Probe(isVideo = true, isProtected = VideoSniffer.isProtectedByName(file.name))
             else -> VideoSniffer.probeVideoContent(file)
         }
         return FileEntry(
             path = file.absolutePath,
             name = file.name,
             isDirectory = file.isDirectory,
-            isVideo = isVideo,
+            isVideo = probe.isVideo,
+            isProtected = probe.isProtected,
         )
     }
 

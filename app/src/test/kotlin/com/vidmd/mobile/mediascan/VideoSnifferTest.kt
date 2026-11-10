@@ -68,4 +68,13 @@ class VideoSnifferTest {
         val header = byteArrayOf(0x1A, 0x45.toByte())
         assertFalse(VideoSniffer.matchesKnownContainer(header))
     }
+
+    @Test
+    fun `protected vmde files are videos, by extension and by magic`() {
+        assertTrue(VideoSniffer.isVideoFile("secret.VMDE"))
+        assertTrue(VideoSniffer.isProtectedByName("secret.vmde"))
+        assertFalse(VideoSniffer.isProtectedByName("clip.mp4"))
+        val header = "VIDMDENC".toByteArray() + byteArrayOf(1, 0, 1, 1, 0, 0, 0, 0)
+        assertTrue(VideoSniffer.matchesKnownContainer(header))
+    }
 }

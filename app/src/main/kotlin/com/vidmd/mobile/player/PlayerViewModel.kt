@@ -3,14 +3,24 @@ package com.vidmd.mobile.player
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.vidmd.mobile.diag.DiagLog
 import com.vidmd.mobile.mpv.MpvBackend
 import com.vidmd.mobile.mpv.NoOpMpvBackend
 import com.vidmd.mobile.settings.AppSettings
+import com.vidmd.mobile.vmde.VmdeException
+import com.vidmd.mobile.vmde.VmdeFormat
+import com.vidmd.mobile.vmde.VmdeHeader
+import com.vidmd.mobile.vmde.VmdeSession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
 
 private const val POSITION_POLL_INTERVAL_MS = 200L
 private const val AUTO_HIDE_DELAY_MS = 2000L
@@ -52,6 +62,19 @@ class PlayerViewModel(
     val seekBarVisible: StateFlow<Boolean> = _seekBarVisible.asStateFlow()
     private val seekBarTimer = AutoHideTimer(viewModelScope, AUTO_HIDE_DELAY_MS) { _seekBarVisible.value = false }
 
+    // Protected (.vmde) files — see open(). isProtectedFile drives the "hide from Recents" flag
+    // in PlayerScreen; protectedState drives the PIN / error dialogs.
+    private val _protectedState = MutableStateFlow<ProtectedFileState>(ProtectedFileState.None)
+    val protectedState: StateFlow<ProtectedFileState> = _protectedState.asStateFlow()
+    private val _isProtectedFile = MutableStateFlow(false)
+    val isProtectedFile: StateFlow<Boolean> = _isProtectedFile.asStateFlow()
+
+    private var currentPath: String? = null
+    private var currentHeader: VmdeHeader? = null
+    private var protectedLoaded = false     // a protected file is unlocked and loaded in mpv
+    private var resumeMs: Long? = null      // where to reopen after the session was locked
+    private var openJob: Job? = null
+
     private val tapClassifier = TapGestureClassifier(viewModelScope) { zone, tapCount ->
         dispatch(interpretTap(zone, tapCount, isPlaying.value, zoomPan.value.zoom > ZoomPanState.MIN_ZOOM))
     }
@@ -74,7 +97,119 @@ class PlayerViewModel(
 
     fun attachBackend(backend: MpvBackend) = controller.attachBackend(backend)
 
-    fun open(path: String) = controller.open(path)
+    /**
+     * Opens [path]. A protected file (recognized by its magic, any extension) must be unlocked
+     * first — the desktop's `ensure_unlocked()` before `loadfile`: mpv opens the stream on its
+     * own threads, where no PIN can be asked, so the key has to be in the session key ring
+     * before the backend resolves the path to a proxy descriptor.
+     */
+    fun open(path: String) {
+        // Coming back from Settings recomposes PlayerScreen: its LaunchedEffect calls open()
+        // again while the new mpv view's attachBackend() already reloads the same file — a
+        // second load here would open (and leak) another proxy descriptor for nothing.
+        if (path == currentPath) return
+        currentPath = path
+        resumeMs = null
+        load(path)
+    }
+
+    private fun load(path: String) {
+        openJob?.cancel()
+        protectedLoaded = false
+        openJob = viewModelScope.launch {
+            val file = File(path)
+            val header: Result<VmdeHeader>? = withContext(Dispatchers.IO) {
+                if (VmdeFormat.isVmde(file)) runCatching { VmdeFormat.readHeader(file) } else null
+            }
+            if (header == null) {
+                _isProtectedFile.value = false
+                _protectedState.value = ProtectedFileState.None
+                controller.open(path)
+                return@launch
+            }
+            _isProtectedFile.value = true
+            val h = header.getOrElse { e ->
+                _protectedState.value = ProtectedFileState.Error(file.name, describe(e))
+                return@launch
+            }
+            currentHeader = h
+            // A PIN entered earlier this session may already unlock it (PBKDF2 if new salt).
+            val key = withContext(Dispatchers.Default) { VmdeSession.keyRing.keyFor(h) }
+            if (key != null) {
+                key.fill(0)
+                playUnlocked(path)
+            } else {
+                _protectedState.value = ProtectedFileState.PinRequired(file.name)
+            }
+        }
+    }
+
+    fun submitPin(pin: String) {
+        val path = currentPath ?: return
+        val header = currentHeader ?: return
+        val state = _protectedState.value as? ProtectedFileState.PinRequired ?: return
+        if (state.checking) return
+        val chars = pin.trim().toCharArray()     // desktop strips the PIN too
+        if (chars.isEmpty()) {
+            _protectedState.value = state.copy(wrongPin = true)
+            return
+        }
+        _protectedState.value = state.copy(wrongPin = false, checking = true)
+        openJob?.cancel()
+        openJob = viewModelScope.launch {
+            // withContext waits for the (non-cancellable) PBKDF2 to finish even if this job is
+            // cancelled, so the PIN chars are only wiped once nothing reads them anymore.
+            val key = try {
+                withContext(Dispatchers.Default) { VmdeSession.keyRing.tryPin(chars, header) }
+            } finally {
+                chars.fill('\u0000')
+            }
+            if (key != null) {
+                key.fill(0)
+                playUnlocked(path)
+            } else {
+                _protectedState.value = state.copy(wrongPin = true, checking = false)
+            }
+        }
+    }
+
+    private fun playUnlocked(path: String) {
+        _protectedState.value = ProtectedFileState.None
+        val start = resumeMs
+        resumeMs = null
+        protectedLoaded = true
+        controller.open(path, startMs = start, paused = start != null)
+    }
+
+    /**
+     * The app went to the background or the screen locked (not a config change, not in-app
+     * navigation). For a protected file: remember the position, unload it — mpv closes the
+     * proxy descriptor and drops its decrypted demuxer cache — and wipe every PIN and key, so
+     * coming back asks for the PIN again and reopens (paused) where it was.
+     */
+    fun onAppBackgrounded() {
+        if (!_isProtectedFile.value) return
+        val path = currentPath ?: return
+        DiagLog.log("player") { "app backgrounded: unloading protected file (loaded=$protectedLoaded), locking session" }
+        openJob?.cancel()
+        if (protectedLoaded) {
+            resumeMs = controller.positionMs() ?: _positionMs.value
+            protectedLoaded = false
+            controller.stop()
+        }
+        // Stop mpv first, then cut off the keys: the other way round mpv would hit read errors
+        // on a stream it still has open. (MainActivity.onStop locks too — idempotent.)
+        VmdeSession.lock()
+        if (_protectedState.value !is ProtectedFileState.Error) {
+            _protectedState.value = ProtectedFileState.PinRequired(File(path).name)
+        }
+    }
+
+    private fun describe(e: Throwable): String = when (e) {
+        is VmdeException -> "файл повреждён или создан неподдерживаемой версией программы"
+        is IOException -> "ошибка чтения файла"
+        else -> e.javaClass.simpleName
+    }
 
     fun togglePlayPause() = controller.togglePlayPause()
 

@@ -11,8 +11,8 @@ import android.util.Log
 class NoOpMpvBackend : MpvBackend {
     private var paused = true
 
-    override fun loadFile(path: String) {
-        Log.w(TAG, "loadFile($path) ignored — real MPVLib not vendored yet, see plan Phase 0")
+    override fun loadFile(path: String, startMs: Long?) {
+        Log.w(TAG, "loadFile ignored — real MPVLib not vendored yet, see plan Phase 0")
     }
 
     override fun command(vararg args: String) {

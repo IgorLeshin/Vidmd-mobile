@@ -10,7 +10,11 @@ package com.vidmd.mobile.mpv
  * Surface lifecycle. [NoOpMpvBackend] is a placeholder usable before a Surface exists.
  */
 interface MpvBackend {
-    fun loadFile(path: String)
+    /**
+     * Loads [path] (a real filesystem path — never an already-resolved mpv URI, so a reload
+     * after re-attaching a backend can resolve it afresh), optionally starting at [startMs].
+     */
+    fun loadFile(path: String, startMs: Long? = null)
     fun command(vararg args: String)
     fun setPropertyDouble(name: String, value: Double)
     fun setPropertyString(name: String, value: String)

@@ -4,13 +4,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// vmde:// mpv C plugin output — see buildVmdeStreamPlugin at the end of this file.
+val vmdeStreamPluginDir = layout.buildDirectory.dir("generated/vmdeStreamPlugin/jniLibs")
+
 android {
     namespace = "com.vidmd.mobile"
     compileSdk = 35
+    // Only used to compile the small vmde:// mpv plugin (src/main/cpp, see buildVmdeStreamPlugin
+    // below) — no CMake/ndk-build involved.
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "com.vidmd.mobile"
-        minSdk = 24
+        minSdk = 35
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
@@ -44,7 +50,12 @@ android {
     packaging {
         // mpv-android ships its own libc++_shared.so per ABI; keep the first one encountered.
         jniLibs.pickFirsts.add("lib/**/libc++_shared.so")
+        // Extract native libs to nativeLibraryDir: mpv loads the vmde:// plugin by file path
+        // (`scripts=<path>`), which a library kept inside the APK doesn't have.
+        jniLibs.useLegacyPackaging = true
     }
+
+    sourceSets["main"].jniLibs.srcDir(vmdeStreamPluginDir)
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -74,4 +85,50 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
+}
+
+// --- vmde:// mpv C plugin (src/main/cpp/vmde_stream.c) --------------------------------------
+// Compiled straight with the NDK's clang for each ABI and linked against the vendored libmpv.so;
+// the result is added as an extra jniLibs folder (see sourceSets above).
+val vmdeStreamPluginTargets = mapOf(
+    "arm64-v8a" to "aarch64-linux-android35",
+    "armeabi-v7a" to "armv7a-linux-androideabi35",
+)
+
+val buildVmdeStreamPlugin by tasks.registering {
+    val source = file("src/main/cpp/vmde_stream.c")
+    val headers = file("src/main/cpp")
+    val vendoredLibs = file("src/main/jniLibs")
+    inputs.file(source)
+    inputs.dir(file("src/main/cpp/mpv"))
+    outputs.dir(vmdeStreamPluginDir)
+    doLast {
+        val hostTag = if (System.getProperty("os.name").startsWith("Windows")) "windows-x86_64"
+            else if (System.getProperty("os.name").startsWith("Mac")) "darwin-x86_64" else "linux-x86_64"
+        val exe = if (hostTag.startsWith("windows")) ".exe" else ""
+        val clang = android.ndkDirectory.resolve("toolchains/llvm/prebuilt/$hostTag/bin/clang$exe")
+        for ((abi, target) in vmdeStreamPluginTargets) {
+            val outDir = vmdeStreamPluginDir.get().dir(abi).asFile.apply { mkdirs() }
+            val result = providers.exec {
+                commandLine(
+                    clang.absolutePath, "--target=$target", "-shared", "-fPIC", "-O2", "-std=c11",
+                    "-Wall", "-Wextra", "-Werror", "-fvisibility=hidden",
+                    "-I", headers.absolutePath,
+                    "-L", vendoredLibs.resolve(abi).absolutePath, "-lmpv",
+                    "-Wl,--no-undefined", "-Wl,-z,max-page-size=16384", "-Wl,-soname,libvmdestream.so", "-s",
+                    "-o", outDir.resolve("libvmdestream.so").absolutePath,
+                    source.absolutePath,
+                )
+                isIgnoreExitValue = true
+            }
+            val code = result.result.get().exitValue
+            if (code != 0) {
+                throw GradleException("vmde_stream.c ($abi) failed: " + result.standardError.asText.get())
+            }
+        }
+    }
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(buildVmdeStreamPlugin)
 }

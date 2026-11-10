@@ -32,6 +32,7 @@ class MpvController(
     val isLooping: StateFlow<Boolean> = _isLooping.asStateFlow()
 
     private var lastRequestedPath: String? = null
+    private var lastRequestedStartMs: Long? = null
 
     // frame-step/frame-back-step block on mpv's core (seek + re-decode) — run off the main
     // thread, same reasoning as the desktop's command_async wrapping (see FrameStepController).
@@ -41,14 +42,35 @@ class MpvController(
 
     fun attachBackend(newBackend: MpvBackend) {
         backend = newBackend
-        lastRequestedPath?.let { newBackend.loadFile(it) }
+        lastRequestedPath?.let { newBackend.loadFile(it, lastRequestedStartMs) }
         newBackend.setPropertyString("loop-file", if (_isLooping.value) "inf" else "no")
     }
 
-    fun open(path: String) {
+    /**
+     * Loads [path]. [startMs] starts playback there instead of at 0; [paused] loads it paused
+     * (used when a protected file is reopened after the app was backgrounded).
+     */
+    fun open(path: String, startMs: Long? = null, paused: Boolean = false) {
         lastRequestedPath = path
-        backend.loadFile(path)
-        _isPlaying.value = true
+        lastRequestedStartMs = startMs
+        if (paused) backend.setPaused(true)
+        backend.loadFile(path, startMs)
+        _isPlaying.value = !paused
+    }
+
+    /**
+     * Unloads the current file (mpv closes its stream — for a protected file that releases the
+     * proxy descriptor and drops mpv's demuxer cache of decrypted data).
+     */
+    fun stop() {
+        lastRequestedPath = null
+        lastRequestedStartMs = null
+        // The view starts mpv with idle=once: once a file has played, ending the playlist makes
+        // mpv quit, and nothing could be loaded into this instance again. Stay idle instead so
+        // the file can be reopened after the PIN is re-entered.
+        backend.setPropertyString("idle", "yes")
+        backend.command("stop")
+        _isPlaying.value = false
     }
 
     fun togglePlayPause() {
