@@ -20,9 +20,11 @@ import java.util.concurrent.TimeUnit
  * without adb: `Download/Vidmd/vidmd_diag_<timestamp>.log`.
  *
  * Contents are timings, counters, mpv's own log lines and thread dumps — never video data,
- * PINs, keys or file names. Callers on hot / foreign threads (mpv's event thread, the proxy-fd
- * thread) only enqueue a string; one daemon thread does the disk writes and flushes after every
- * batch, so the file is complete even if the app is killed while frozen.
+ * PINs, keys or file names (every line goes through [Redact.paths] on the writer thread, as a
+ * safety net for paths in mpv's messages and exception texts). Callers on hot / foreign
+ * threads (mpv's event thread, the proxy-fd thread) only enqueue a string; one daemon thread
+ * does the redaction, the disk writes and a flush after every batch, so the file is complete
+ * even if the app is killed while frozen.
  */
 object DiagLog {
     private const val TAG = "VidmdDiag"
@@ -97,9 +99,10 @@ object DiagLog {
             } catch (_: InterruptedException) {
                 return
             } ?: continue
-            val batch = ArrayList<String>()
-            batch.add(first)
-            queue.drainTo(batch)
+            val raw = ArrayList<String>()
+            raw.add(first)
+            queue.drainTo(raw)
+            val batch = raw.map(Redact::paths)
             try {
                 val target = currentFile ?: continue
                 if (target != outFile) {

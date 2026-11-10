@@ -5,7 +5,6 @@ import android.os.ParcelFileDescriptor
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.vidmd.mobile.diag.DiagLog
-import com.vidmd.mobile.diag.Redact
 import com.vidmd.mobile.vmde.VmdeSession
 import `is`.xyz.mpv.MPVLib
 
@@ -24,11 +23,11 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
     private var pendingFileOptions: String? = null
     private var surfaceReady = false
 
-    // Diagnostics: mpv's own log lines → DiagLog (only while the diagnostic log is on), with
-    // file paths stripped (mpv names the opened file).
+    // Diagnostics: mpv's own log lines → DiagLog (only while the diagnostic log is on). DiagLog
+    // strips file paths from every line before writing it (mpv names the opened file).
     private val mpvLogObserver = object : MPVLib.LogObserver {
         override fun logMessage(prefix: String, level: Int, text: String) {
-            DiagLog.log("mpv") { "[$prefix] ${Redact.paths(text.trimEnd())}" }
+            DiagLog.log("mpv") { "[$prefix] ${text.trimEnd()}" }
         }
     }
     private var mpvLogAttached = false
