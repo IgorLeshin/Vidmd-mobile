@@ -12,7 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,7 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 /** Same blue the desktop's playlist uses for protected entries (QColor(60, 130, 220)). */
 private val PROTECTED_COLOR = Color(0xFF3C82DC)
 
-/** Browses one directory level at a time (no recursive scan — see plan's MVP scope). */
+/** Browses one directory level at a time (no recursive scan — this MVP has no playlist). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(
@@ -82,7 +82,7 @@ fun BrowserScreen(
                         entry.isDirectory -> Icons.Filled.Folder
                         entry.isProtected -> Icons.Filled.Lock
                         entry.isVideo -> Icons.Filled.Movie
-                        else -> Icons.Filled.InsertDriveFile
+                        else -> Icons.AutoMirrored.Filled.InsertDriveFile
                     }
                     if (entry.isProtected) {
                         Icon(icon, contentDescription = "Protected video", tint = PROTECTED_COLOR)

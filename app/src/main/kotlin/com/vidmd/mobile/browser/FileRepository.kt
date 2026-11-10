@@ -1,12 +1,13 @@
 package com.vidmd.mobile.browser
 
 import android.content.Context
+import android.os.storage.StorageManager
 import com.vidmd.mobile.mediascan.VideoSniffer
 import java.io.File
 
 /**
  * One-level directory listing, not the desktop's recursive scan_folder() — there's no
- * playlist here, just "browse to a file and open it" (see plan's MVP scope).
+ * playlist here, just "browse to a file and open it" (this MVP's scope).
  *
  * Requires MANAGE_EXTERNAL_STORAGE (checked by the caller before listDir is used) so
  * this can use plain java.io.File instead of SAF/DocumentFile.
@@ -15,21 +16,18 @@ class FileRepository {
 
     companion object {
         /**
-         * One root per mounted storage volume (primary "internal storage" plus any SD card),
-         * so the browser isn't limited to Environment.getExternalStorageDirectory()'s primary
-         * volume. getExternalFilesDirs() needs no permission and returns
-         * ".../Android/data/<pkg>/files" on each volume; climbing four parents from there
-         * lands on the volume's root — the same trick many apps use instead of the
-         * StorageVolume/StorageManager API, which needs reflection or API 30+ to get a path.
+         * One root per mounted storage volume (primary "internal storage" first, then any SD
+         * card / USB drive), so the browser isn't limited to
+         * Environment.getExternalStorageDirectory()'s primary volume.
+         * StorageVolume.directory (API 30+) is null for a volume that isn't mounted.
          */
         fun listStorageRoots(context: Context): List<File> =
-            context.getExternalFilesDirs(null)
-                .filterNotNull()
-                .mapNotNull { appFilesDir ->
-                    var root = appFilesDir
-                    repeat(4) { root = root.parentFile ?: return@mapNotNull null }
-                    root
-                }
+            context.getSystemService(StorageManager::class.java).storageVolumes
+                .sortedByDescending { it.isPrimary }
+                .mapNotNull { it.directory }
+
+        /** Digit / non-digit runs for [naturalCompare] — compiled once, not per comparison. */
+        private val NATURAL_PARTS = Regex("(\\d+|\\D+)")
     }
 
     fun listDir(dir: File): List<FileEntry> {
@@ -63,8 +61,8 @@ class FileRepository {
 
     /** Splits into digit/non-digit runs so "clip2" sorts before "clip10". */
     private fun naturalCompare(a: String, b: String): Int {
-        val partsA = Regex("(\\d+|\\D+)").findAll(a.lowercase()).map { it.value }.toList()
-        val partsB = Regex("(\\d+|\\D+)").findAll(b.lowercase()).map { it.value }.toList()
+        val partsA = NATURAL_PARTS.findAll(a.lowercase()).map { it.value }.toList()
+        val partsB = NATURAL_PARTS.findAll(b.lowercase()).map { it.value }.toList()
         for (i in 0 until minOf(partsA.size, partsB.size)) {
             val pa = partsA[i]
             val pb = partsB[i]
