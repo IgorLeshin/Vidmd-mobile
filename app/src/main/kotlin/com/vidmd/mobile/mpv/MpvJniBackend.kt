@@ -14,6 +14,10 @@ import `is`.xyz.mpv.MPVLib
  * CLAUDE.md's Critical threading constraint): a blocking get during a backward seek can race
  * mpv's render thread and deadlock. command()/setPropertyDouble()/setPaused() are still direct
  * calls, matching how mpv-android itself calls them straight from the UI thread.
+ *
+ * Every MPVLib call goes through [VidmdMpvView.ifAlive]: once the view is released (or a newer
+ * view took over mpv) calls are dropped instead of reaching a destroyed instance — e.g. a
+ * delayed tap or a frame-step finishing on a background dispatcher after leaving the screen.
  */
 class MpvJniBackend(
     private val view: VidmdMpvView,
@@ -23,6 +27,7 @@ class MpvJniBackend(
     @Volatile private var positionMs: Long? = null
     @Volatile private var durationMs: Long? = null
     @Volatile private var paused: Boolean = true
+    @Volatile private var released = false
 
     // Diagnostics: throttles the chatty demuxer-cache-duration property.
     @Volatile private var lastCacheLogMs = 0L
@@ -32,6 +37,7 @@ class MpvJniBackend(
     }
 
     override fun loadFile(path: String, startMs: Long?) {
+        if (released) return
         // Resolved here, at load time (not stored): a protected file's proxy descriptor is
         // single-use, so every (re)load needs a fresh one.
         val uri = uriResolver.resolve(path) ?: return
@@ -44,16 +50,16 @@ class MpvJniBackend(
     }
 
     override fun command(vararg args: String) {
-        timed("command ${args.joinToString(" ")}", alwaysLog = true) { MPVLib.command(arrayOf(*args)) }
+        timed("command ${args.joinToString(" ")}", alwaysLog = true) { view.ifAlive { MPVLib.command(arrayOf(*args)) } }
     }
 
     override fun setPropertyDouble(name: String, value: Double) {
         // Pinch/pan fire these many times per second — only log when one is slow.
-        timed("set $name=$value", alwaysLog = false) { MPVLib.setPropertyDouble(name, value) }
+        timed("set $name=$value", alwaysLog = false) { view.ifAlive { MPVLib.setPropertyDouble(name, value) } }
     }
 
     override fun setPropertyString(name: String, value: String) {
-        timed("set $name=$value", alwaysLog = true) { MPVLib.setPropertyString(name, value) }
+        timed("set $name=$value", alwaysLog = true) { view.ifAlive { MPVLib.setPropertyString(name, value) } }
     }
 
     /**
@@ -83,7 +89,7 @@ class MpvJniBackend(
 
     override fun setPaused(paused: Boolean) {
         this.paused = paused
-        MPVLib.setPropertyBoolean("pause", paused)
+        view.ifAlive { MPVLib.setPropertyBoolean("pause", paused) }
     }
 
     override fun seekTo(ms: Long) {
@@ -102,6 +108,7 @@ class MpvJniBackend(
 
     /** Call once this backend is no longer in use (e.g. leaving PlayerScreen). */
     fun release() {
+        released = true
         MPVLib.removeObserver(this)
     }
 
@@ -113,8 +120,7 @@ class MpvJniBackend(
     }
 
     override fun eventProperty(property: String, value: Long) {
-        if (property == "time-pos") positionMs = value * 1000
-        else DiagLog.log(TAG) { "prop $property = $value" }
+        DiagLog.log(TAG) { "prop $property = $value" }
     }
 
     override fun eventProperty(property: String, value: Boolean) {

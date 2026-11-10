@@ -46,10 +46,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Protected files: PINs and keys live only while the app is in the foreground — leaving
-        // it (Home, app switch, screen lock) forgets them, wherever in the app the user was.
-        // Lifecycle ON_STOP observers (PlayerScreen → PlayerViewModel.onAppBackgrounded, which
-        // unloads the file *before* locking) are dispatched before this body runs (pre-stop
-        // activity callbacks, API 29+). A config change recreates the activity — not "leaving".
+        // it (Home, app switch, screen lock) forgets them, wherever in the app the user was
+        // (browser, Settings, player). A player with a protected file loaded unloads it first:
+        // VmdeSession.lock() runs its lock listeners before wiping anything. If PlayerScreen is
+        // showing, its ON_STOP observer (dispatched before this body, via the pre-stop activity
+        // callbacks) has already locked — locking again is a no-op. A config change recreates
+        // the activity — not "leaving".
         if (!isChangingConfigurations) VmdeSession.lock()
     }
 }

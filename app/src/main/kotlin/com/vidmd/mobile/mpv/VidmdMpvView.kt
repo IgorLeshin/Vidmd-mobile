@@ -6,6 +6,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.vidmd.mobile.diag.DiagLog
 import com.vidmd.mobile.diag.Redact
+import com.vidmd.mobile.vmde.VmdeSession
 import `is`.xyz.mpv.MPVLib
 
 /**
@@ -14,7 +15,8 @@ import `is`.xyz.mpv.MPVLib
  * track/playlist/media-session management and other unrelated features (see Utils.kt) that
  * this MVP has no use for. Only MPVLib.kt is vendored verbatim (it's the piece the native
  * .so is hard-linked to). Owns the mpv lifecycle tied to this Surface: create/init on
- * [initialize], attach/detach on the surface callbacks, destroy on [shutdown].
+ * [initialize], attach/detach on the surface callbacks, destroy on [shutdown] — all through
+ * [MpvGate], since MPVLib is one process-wide instance that outlives no view.
  */
 class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
 
@@ -22,7 +24,8 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
     private var pendingFileOptions: String? = null
     private var surfaceReady = false
 
-    // Diagnostics: mpv's own log lines → DiagLog (only while the diagnostic log is on).
+    // Diagnostics: mpv's own log lines → DiagLog (only while the diagnostic log is on), with
+    // file paths stripped (mpv names the opened file).
     private val mpvLogObserver = object : MPVLib.LogObserver {
         override fun logMessage(prefix: String, level: Int, text: String) {
             DiagLog.log("mpv") { "[$prefix] ${Redact.paths(text.trimEnd())}" }
@@ -30,13 +33,21 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
     }
     private var mpvLogAttached = false
 
+    /**
+     * Creates and configures the mpv instance and makes this view its owner (a previous view
+     * still holding mpv is torn down first — see [MpvGate]).
+     */
     fun initialize() {
         // Otherwise the display dims/locks mid-playback like it would for any idle screen —
         // Android has no idea a video is playing on this Surface. Android propagates this
         // flag up to the window automatically while the view stays attached & visible, so it
         // stops applying once PlayerScreen is left and this view is disposed.
         keepScreenOn = true
+        MpvGate.claim(this) { create() }
+        holder.addCallback(this)
+    }
 
+    private fun create() {
         MPVLib.create(context.applicationContext)
 
         MPVLib.setOptionString("config", "no")
@@ -60,12 +71,18 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
         MPVLib.init()
 
         MPVLib.setOptionString("force-window", "no")
-        MPVLib.setOptionString("idle", "once")
+        // idle=yes: mpv stays alive with no file loaded — after `stop` (a protected file is
+        // unloaded when the app is backgrounded and reloaded after the PIN) or a failed load.
+        // mpv-android's idle=once would make the core quit once the first file is done.
+        MPVLib.setOptionString("idle", "yes")
+        // At the end of the file (loop off) stay paused on the last frame instead of unloading
+        // it: a review tool should still allow stepping back, seeking and replaying from there.
+        MPVLib.setOptionString("keep-open", "yes")
         MPVLib.setOptionString("save-position-on-quit", "no")
 
-        // DOUBLE, not INT64 (whole seconds): reopening a protected file after the app was
-        // backgrounded resumes at this cached position, and a review tool should land back on
-        // the same frame, not up to a second earlier.
+        // DOUBLE, not INT64 (whole seconds): coming back from Settings and reopening a protected
+        // file after the app was backgrounded resume at this cached position, and a review tool
+        // should land back on the same frame, not up to a second earlier.
         MPVLib.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         MPVLib.observeProperty("duration/full", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         MPVLib.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
@@ -77,32 +94,49 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
             MPVLib.addLogObserver(mpvLogObserver)
             mpvLogAttached = true
         }
-
-        holder.addCallback(this)
     }
+
+    /** Runs [block] (an MPVLib call) only while this view owns mpv; null otherwise. */
+    fun <T> ifAlive(block: () -> T): T? = MpvGate.ifOwner(this, block)
 
     /**
      * Loads immediately if the surface already exists, otherwise stashes for surfaceCreated.
      * [options] is mpv's per-file option list for loadfile (e.g. `start=12.5`), or null.
      */
     fun playFile(path: String, options: String? = null) {
-        if (surfaceReady) {
-            loadNow(path, options)
-        } else {
-            discardPending()
-            pendingFilePath = path
-            pendingFileOptions = options
+        val handled = ifAlive {
+            if (surfaceReady) {
+                loadNow(path, options)
+            } else {
+                discardPending()
+                pendingFilePath = path
+                pendingFileOptions = options
+            }
         }
+        // Released, or replaced by a newer view: mpv will never see this path.
+        if (handled == null) closeOwnedFd(path)
     }
 
+    /** Destroys mpv if this view still owns it. Call once, when the view is disposed. */
     fun shutdown() {
         holder.removeCallback(this)
+        MpvGate.release(this)
+    }
+
+    /** Called by [MpvGate] under its write lock: from [shutdown], or when a newer view claims mpv. */
+    internal fun teardown() {
+        holder.removeCallback(this)
+        surfaceReady = false
         if (mpvLogAttached) {
             MPVLib.removeLogObserver(mpvLogObserver)
             mpvLogAttached = false
         }
         discardPending()
         MPVLib.destroy()
+        // mpv has closed every stream it had open. A protected source still registered belongs
+        // to a proxy descriptor mpv never opened (a loadfile that didn't get that far) — nothing
+        // can read it anymore, so wipe its key now instead of at the next session lock.
+        VmdeSession.closeAllSources()
     }
 
     private fun loadNow(path: String, options: String?) {
@@ -120,7 +154,11 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
         val path = pendingFilePath ?: return
         pendingFilePath = null
         pendingFileOptions = null
-        MpvUriResolver.ownedFd(path)?.let { fd ->
+        closeOwnedFd(path)
+    }
+
+    private fun closeOwnedFd(uri: String) {
+        MpvUriResolver.ownedFd(uri)?.let { fd ->
             try {
                 ParcelFileDescriptor.adoptFd(fd).close()
             } catch (_: Exception) {
@@ -129,33 +167,36 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        MPVLib.attachSurface(holder.surface)
-        MPVLib.setOptionString("force-window", "yes")
-        surfaceReady = true
-        val path = pendingFilePath
-        if (path != null) {
-            loadNow(path, pendingFileOptions)
-            pendingFilePath = null
-            pendingFileOptions = null
-        } else {
-            // Re-attaching to an already-loaded file (e.g. after screen lock/unlock destroyed
-            // and recreated the Surface) — surfaceDestroyed() forced vo="null" to disable
-            // rendering safely, so it must be restored here or playback continues decoding with
-            // no video output (black screen, but otherwise "alive": audio keeps playing, the
-            // position poll keeps advancing).
+        ifAlive {
+            MPVLib.attachSurface(holder.surface)
+            MPVLib.setOptionString("force-window", "yes")
+            // surfaceDestroyed() forced vo="null" to disable rendering safely; restore it on every
+            // (re)attach — with or without a stashed file to load — or after a screen lock/unlock
+            // playback would continue decoding with no video output (black screen, while audio
+            // and the position poll stay "alive"). On the first attach this re-sets the default.
             MPVLib.setPropertyString("vo", "gpu")
+            surfaceReady = true
+            val path = pendingFilePath
+            if (path != null) {
+                val options = pendingFileOptions
+                pendingFilePath = null
+                pendingFileOptions = null
+                loadNow(path, options)
+            }
         }
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        MPVLib.setPropertyString("android-surface-size", "${width}x$height")
+        ifAlive { MPVLib.setPropertyString("android-surface-size", "${width}x$height") }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         surfaceReady = false
-        MPVLib.setPropertyString("vo", "null")
-        MPVLib.setOptionString("force-window", "no")
-        MPVLib.detachSurface()
+        ifAlive {
+            MPVLib.setPropertyString("vo", "null")
+            MPVLib.setOptionString("force-window", "no")
+            MPVLib.detachSurface()
+        }
     }
 
     private companion object {

@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -26,9 +27,9 @@ private const val POSITION_POLL_INTERVAL_MS = 200L
 private const val AUTO_HIDE_DELAY_MS = 2000L
 
 /**
- * TODO(Phase 0 spike): swap NoOpMpvBackend() for the real mpv-android-backed implementation
- * once MPVLib/MPVView are vendored (see MpvBackend's doc comment) — nothing else here should
- * need to change, since PlayerScreen only talks to MpvController.
+ * Player screen state. Starts with [NoOpMpvBackend]; PlayerScreen swaps the real
+ * MpvJniBackend in via [attachBackend] once its mpv view exists (and back out via
+ * [detachBackend] when the view goes away) — PlayerScreen only ever talks to this ViewModel.
  */
 class PlayerViewModel(
     application: Application,
@@ -51,7 +52,7 @@ class PlayerViewModel(
 
     // Full control row: visible while paused, auto-hides ~2s after playback resumes. Driven off
     // isPlaying itself (not the tap that caused it) so it behaves the same whether playback
-    // started from open(), a tap, or the play/pause button.
+    // started from open(), a tap, the play/pause button, or mpv pausing at the end of the file.
     private val _controlsVisible = MutableStateFlow(false)
     val controlsVisible: StateFlow<Boolean> = _controlsVisible.asStateFlow()
     private val controlsTimer = AutoHideTimer(viewModelScope, AUTO_HIDE_DELAY_MS) { _controlsVisible.value = false }
@@ -75,16 +76,28 @@ class PlayerViewModel(
     private var resumeMs: Long? = null      // where to reopen after the session was locked
     private var openJob: Job? = null
 
+    // The position poll only runs while the app is in the foreground (no point waking the main
+    // thread 5×/s for a screen nobody sees).
+    private val inForeground = MutableStateFlow(true)
+
+    private val sessionLockListener: () -> Unit = { onSessionLocked() }
+
+    // Note: taps landing in different zones within the debounce window count as one multi-tap
+    // in the last tap's zone — deliberate (see TapGestureClassifierTest), so a quick double
+    // tap that drifts across a zone border still counts.
     private val tapClassifier = TapGestureClassifier(viewModelScope) { zone, tapCount ->
         dispatch(interpretTap(zone, tapCount, isPlaying.value, zoomPan.value.zoom > ZoomPanState.MIN_ZOOM))
     }
 
     init {
         viewModelScope.launch {
-            while (true) {
-                _positionMs.value = controller.positionMs() ?: _positionMs.value
-                _durationMs.value = controller.durationMs() ?: _durationMs.value
-                delay(POSITION_POLL_INTERVAL_MS)
+            inForeground.collectLatest { foreground ->
+                while (foreground) {
+                    _positionMs.value = controller.positionMs() ?: _positionMs.value
+                    _durationMs.value = controller.durationMs() ?: _durationMs.value
+                    controller.syncPlayState()
+                    delay(POSITION_POLL_INTERVAL_MS)
+                }
             }
         }
         viewModelScope.launch {
@@ -93,9 +106,17 @@ class PlayerViewModel(
                 if (playing) controlsTimer.restart() else controlsTimer.cancel()
             }
         }
+        VmdeSession.addLockListener(sessionLockListener)
+    }
+
+    override fun onCleared() {
+        VmdeSession.removeLockListener(sessionLockListener)
     }
 
     fun attachBackend(backend: MpvBackend) = controller.attachBackend(backend)
+
+    /** PlayerScreen's mpv view is being disposed — see [MpvController.detachBackend]. */
+    fun detachBackend(backend: MpvBackend) = controller.detachBackend(backend, _positionMs.value)
 
     /**
      * Opens [path]. A protected file (recognized by its magic, any extension) must be unlocked
@@ -183,23 +204,35 @@ class PlayerViewModel(
 
     /**
      * The app went to the background or the screen locked (not a config change, not in-app
-     * navigation). For a protected file: remember the position, unload it — mpv closes the
-     * proxy descriptor and drops its decrypted demuxer cache — and wipe every PIN and key, so
-     * coming back asks for the PIN again and reopens (paused) where it was.
+     * navigation). A plain file is paused. For a protected file the session is locked, which
+     * unloads it via [onSessionLocked].
      */
     fun onAppBackgrounded() {
+        inForeground.value = false
+        if (_isProtectedFile.value) VmdeSession.lock() else controller.pause()
+    }
+
+    fun onAppForegrounded() {
+        inForeground.value = true
+    }
+
+    /**
+     * [VmdeSession.lock] is about to wipe every PIN and key — from [onAppBackgrounded], or from
+     * MainActivity.onStop while this screen isn't composed (the user is in Settings). For a
+     * protected file: remember the position and unload it first — mpv closes the proxy
+     * descriptor and drops its decrypted demuxer cache — so coming back asks for the PIN again
+     * and reopens (paused) where it was. Idempotent: a second lock in a row changes nothing.
+     */
+    private fun onSessionLocked() {
         if (!_isProtectedFile.value) return
         val path = currentPath ?: return
-        DiagLog.log("player") { "app backgrounded: unloading protected file (loaded=$protectedLoaded), locking session" }
+        DiagLog.log("player") { "session locked: unloading protected file (loaded=$protectedLoaded)" }
         openJob?.cancel()
         if (protectedLoaded) {
-            resumeMs = controller.positionMs() ?: _positionMs.value
+            resumeMs = controller.resumePositionMs() ?: _positionMs.value
             protectedLoaded = false
             controller.stop()
         }
-        // Stop mpv first, then cut off the keys: the other way round mpv would hit read errors
-        // on a stream it still has open. (MainActivity.onStop locks too — idempotent.)
-        VmdeSession.lock()
         if (_protectedState.value !is ProtectedFileState.Error) {
             _protectedState.value = ProtectedFileState.PinRequired(File(path).name)
         }

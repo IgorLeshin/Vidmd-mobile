@@ -71,7 +71,8 @@ import com.vidmd.mobile.mpv.VidmdMpvView
 
 /**
  * Video surface + gesture layer + a bottom overlay (seek bar/timecode, and — while paused — a
- * full control row: play/pause, prev/next frame, reset-zoom, open-browser) — the desktop's
+ * full control row: open-browser, jump back, prev frame, play/pause, next frame, jump forward,
+ * loop, reset-zoom, settings) — the desktop's
  * VideoWidget + the transport/frame-nav blocks of control_bar.py, trimmed to this app's scope
  * (no volume, speed, AB-loop). Tap handling and auto-hide timing live in PlayerViewModel (see
  * TapAction/TapGestureClassifier/AutoHideTimer) — this composable only renders state and
@@ -114,14 +115,18 @@ fun PlayerScreen(
         onDispose { activity?.setRecentsScreenshotEnabled(true) }
     }
 
-    // Backgrounded / screen locked → forget the PIN and unload a protected file. Observes the
-    // *activity's* lifecycle, not the nav entry's: navigating to Settings also stops the nav
-    // entry, and that must not count as leaving the app. Config changes are ignored too.
+    // Backgrounded / screen locked → pause a plain file; forget the PIN and unload a protected
+    // one. Observes the *activity's* lifecycle, not the nav entry's: navigating to Settings also
+    // stops the nav entry, and that must not count as leaving the app. Config changes are
+    // ignored too.
     DisposableEffect(activity) {
         val owner = activity as? LifecycleOwner
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) {
-                viewModel.onAppBackgrounded()
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onAppForegrounded()
+                Lifecycle.Event.ON_STOP ->
+                    if (activity?.isChangingConfigurations != true) viewModel.onAppBackgrounded()
+                else -> Unit
             }
         }
         owner?.lifecycle?.addObserver(observer)
@@ -141,7 +146,13 @@ fun PlayerScreen(
                 }
             },
             onRelease = { view ->
-                jniBackend?.release()
+                // Detach first: the ViewModel outlives this view (e.g. while Settings is shown)
+                // and must neither call into the destroyed mpv nor keep the view (and with it
+                // the Activity) alive; it also remembers where to resume on the next attach.
+                jniBackend?.let {
+                    viewModel.detachBackend(it)
+                    it.release()
+                }
                 view.shutdown()
             },
         )

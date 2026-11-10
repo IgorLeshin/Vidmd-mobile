@@ -119,9 +119,33 @@ object VmdeSession {
         synchronized(open) { open.remove(source) }
     }
 
+    private val lockListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    /**
+     * [listener] runs at the start of every [lock], *before* keys are wiped and streams cut
+     * off — so a player can unload its protected file first (otherwise mpv would hit read
+     * errors on a stream it still has open). Runs on the thread calling [lock] (the main thread).
+     */
+    fun addLockListener(listener: () -> Unit) {
+        lockListeners.add(listener)
+    }
+
+    fun removeLockListener(listener: () -> Unit) {
+        lockListeners.remove(listener)
+    }
+
     /** Wipes all PINs and keys and closes every open stream (their reads fail from now on). */
     fun lock() {
+        lockListeners.forEach { it() }
         keyRing.clear()
+        closeAllSources()
+    }
+
+    /**
+     * Closes every open stream but keeps the PINs — for when nothing can be reading them
+     * anymore (mpv was destroyed), so a leftover source doesn't hold its key until [lock].
+     */
+    fun closeAllSources() {
         val toClose = synchronized(open) { open.toList() }
         toClose.forEach { it.close() }
     }

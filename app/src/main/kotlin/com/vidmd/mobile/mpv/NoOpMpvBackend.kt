@@ -3,16 +3,17 @@ package com.vidmd.mobile.mpv
 import android.util.Log
 
 /**
- * Placeholder backend used before PlayerScreen's AndroidView creates the real VidmdMpvView and
- * swaps in MpvJniBackend via MpvController.attachBackend() (a Surface has to exist before mpv
- * can attach to it). Lets PlayerViewModel be constructed and the rest of the UI render before
- * that swap happens.
+ * Placeholder backend used while no mpv view exists: before PlayerScreen's AndroidView creates
+ * the real VidmdMpvView and swaps in MpvJniBackend via MpvController.attachBackend() (a Surface
+ * has to exist before mpv can attach to it), and again after that view is disposed
+ * (MpvController.detachBackend(), e.g. while Settings is shown). Lets PlayerViewModel be
+ * constructed and the rest of the UI render without a real mpv instance.
  */
 class NoOpMpvBackend : MpvBackend {
     private var paused = true
 
     override fun loadFile(path: String, startMs: Long?) {
-        Log.w(TAG, "loadFile ignored — real MPVLib not vendored yet, see plan Phase 0")
+        Log.w(TAG, "loadFile ignored — no mpv view attached")
     }
 
     override fun command(vararg args: String) {

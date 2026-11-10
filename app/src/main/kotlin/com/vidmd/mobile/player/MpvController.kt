@@ -1,6 +1,7 @@
 package com.vidmd.mobile.player
 
 import com.vidmd.mobile.mpv.MpvBackend
+import com.vidmd.mobile.mpv.NoOpMpvBackend
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,7 +17,10 @@ import kotlinx.coroutines.withContext
  *
  * [backend] starts as a placeholder (NoOpMpvBackend, before a Surface exists) and is swapped
  * for the real MpvJniBackend via [attachBackend] once PlayerScreen's AndroidView creates the
- * VidmdMpvView — mirrors how mpv can only attach to a Surface once one exists.
+ * VidmdMpvView — mirrors how mpv can only attach to a Surface once one exists. When that view
+ * goes away (e.g. navigating to Settings destroys it) [detachBackend] swaps the placeholder back
+ * in and remembers position + pause, so the next [attachBackend] resumes the file where it was
+ * instead of from the start, with zoom/pan and loop re-applied.
  */
 class MpvController(
     private var backend: MpvBackend,
@@ -31,8 +35,10 @@ class MpvController(
     private val _isLooping = MutableStateFlow(false)
     val isLooping: StateFlow<Boolean> = _isLooping.asStateFlow()
 
+    // What a reattached backend must reload: the file, where to start, paused or not.
     private var lastRequestedPath: String? = null
     private var lastRequestedStartMs: Long? = null
+    private var lastRequestedPaused = false
 
     // frame-step/frame-back-step block on mpv's core (seek + re-decode) — run off the main
     // thread, same reasoning as the desktop's command_async wrapping (see FrameStepController).
@@ -40,10 +46,32 @@ class MpvController(
         withContext(Dispatchers.Default) { backend.command(command) }
     }
 
+    /** True while a file is (supposed to be) loaded — between [open] and [stop]. */
+    val hasFile: Boolean get() = lastRequestedPath != null
+
     fun attachBackend(newBackend: MpvBackend) {
         backend = newBackend
-        lastRequestedPath?.let { newBackend.loadFile(it, lastRequestedStartMs) }
+        lastRequestedPath?.let { path ->
+            newBackend.setPaused(lastRequestedPaused)
+            newBackend.loadFile(path, lastRequestedStartMs)
+            _isPlaying.value = !lastRequestedPaused
+        }
         newBackend.setPropertyString("loop-file", if (_isLooping.value) "inf" else "no")
+        applyView()
+    }
+
+    /**
+     * [oldBackend]'s view is gone (mpv destroyed with it). Remembers where the file was so the
+     * next [attachBackend] resumes there, and stops sending anything to the dead backend.
+     * [fallbackPositionMs] is used if the backend never reported a position.
+     */
+    fun detachBackend(oldBackend: MpvBackend, fallbackPositionMs: Long?) {
+        if (backend !== oldBackend) return
+        if (lastRequestedPath != null) {
+            lastRequestedStartMs = oldBackend.observePositionMs() ?: fallbackPositionMs ?: lastRequestedStartMs
+            lastRequestedPaused = oldBackend.isPaused()
+        }
+        backend = NoOpMpvBackend()
     }
 
     /**
@@ -53,22 +81,22 @@ class MpvController(
     fun open(path: String, startMs: Long? = null, paused: Boolean = false) {
         lastRequestedPath = path
         lastRequestedStartMs = startMs
-        if (paused) backend.setPaused(true)
+        lastRequestedPaused = paused
+        // Always set explicitly: mpv's pause flag outlives a `stop`, so a file reopened unpaused
+        // after a paused one would otherwise stay paused.
+        backend.setPaused(paused)
         backend.loadFile(path, startMs)
         _isPlaying.value = !paused
     }
 
     /**
      * Unloads the current file (mpv closes its stream — for a protected file that releases the
-     * proxy descriptor and drops mpv's demuxer cache of decrypted data).
+     * proxy descriptor and drops mpv's demuxer cache of decrypted data). mpv runs with
+     * idle=yes, so it stays alive and the file can be reopened after the PIN is re-entered.
      */
     fun stop() {
         lastRequestedPath = null
         lastRequestedStartMs = null
-        // The view starts mpv with idle=once: once a file has played, ending the playlist makes
-        // mpv quit, and nothing could be loaded into this instance again. Stay idle instead so
-        // the file can be reopened after the PIN is re-entered.
-        backend.setPropertyString("idle", "yes")
         backend.command("stop")
         _isPlaying.value = false
     }
@@ -77,6 +105,21 @@ class MpvController(
         val nowPaused = !backend.isPaused()
         backend.setPaused(nowPaused)
         _isPlaying.value = !nowPaused
+    }
+
+    fun pause() {
+        backend.setPaused(true)
+        _isPlaying.value = false
+    }
+
+    /**
+     * Pulls the play state from mpv (called from the position poll): mpv also pauses on its own —
+     * at the end of the file (keep-open), or after the file was reloaded — and the play/pause
+     * icon, auto-hide and tap actions must follow that, not just the user's own toggles.
+     */
+    fun syncPlayState() {
+        if (!hasFile) return
+        _isPlaying.value = !backend.isPaused()
     }
 
     fun toggleLoop() {
@@ -90,6 +133,12 @@ class MpvController(
     fun prevFrame() = frameStep.prevFrame()
 
     fun positionMs(): Long? = backend.observePositionMs()
+
+    /**
+     * Where the current file is, for reopening it later: mpv's position, or — while detached
+     * (no view) or before mpv reported one — the position it is going to be loaded at.
+     */
+    fun resumePositionMs(): Long? = backend.observePositionMs() ?: lastRequestedStartMs
 
     fun durationMs(): Long? = backend.observeDurationMs()
 
