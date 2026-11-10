@@ -12,3 +12,4 @@ local.properties
 # Release signing — never commit
 *.jks
 *.keystore
+keystore.properties

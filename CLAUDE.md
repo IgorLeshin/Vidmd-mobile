@@ -24,7 +24,7 @@ Unit tests live under `app/src/test/kotlin/...` and cover only pure logic (no An
 
 The debug/release build also needs **NDK `30.0.16248370`** installed in the SDK (`ndk/30.0.16248370`), for the `vmde://` plugin — see **Native mpv binding**.
 
-Release signing reads `VIDMD_KEYSTORE_PATH` / `VIDMD_KEYSTORE_PASSWORD` / `VIDMD_KEY_ALIAS` / `VIDMD_KEY_PASSWORD` from the environment (see `app/build.gradle.kts`); unset, release builds are unsigned.
+Release signing reads `keystore.properties` in the project root (git-ignored — never commit it or print its contents; template: `keystore.properties.example`), falling back to the `VIDMD_KEYSTORE_PATH` / `VIDMD_KEYSTORE_PASSWORD` / `VIDMD_KEY_ALIAS` / `VIDMD_KEY_PASSWORD` environment variables (see `app/build.gradle.kts`); with neither, release builds are unsigned (`app-release-unsigned.apk`, not installable).
 
 ## Native mpv binding
 

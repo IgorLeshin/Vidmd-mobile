@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -27,16 +29,23 @@ android {
         }
     }
 
-    // Release signing from the environment. Without VIDMD_KEYSTORE_PATH the release build is
-    // left unsigned (a signing config without a keystore would fail packageRelease instead).
-    val keystorePath: String? = System.getenv("VIDMD_KEYSTORE_PATH")
+    // Release signing: from keystore.properties in the project root (git-ignored, never commit
+    // it) if present, else from the VIDMD_* environment variables. With neither, the release
+    // build is left unsigned (a signing config without a keystore would fail packageRelease).
+    val keystoreProps = Properties().apply {
+        val f = rootProject.file("keystore.properties")
+        if (f.isFile) f.inputStream().use { load(it) }
+    }
+    fun signingValue(prop: String, env: String): String? =
+        keystoreProps.getProperty(prop) ?: System.getenv(env)
+    val keystorePath: String? = signingValue("storeFile", "VIDMD_KEYSTORE_PATH")
     signingConfigs {
         if (keystorePath != null) {
             create("release") {
-                storeFile = file(keystorePath)
-                storePassword = System.getenv("VIDMD_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("VIDMD_KEY_ALIAS")
-                keyPassword = System.getenv("VIDMD_KEY_PASSWORD")
+                storeFile = rootProject.file(keystorePath)
+                storePassword = signingValue("storePassword", "VIDMD_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "VIDMD_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "VIDMD_KEY_PASSWORD")
             }
         }
     }
