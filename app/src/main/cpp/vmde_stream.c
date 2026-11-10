@@ -16,9 +16,18 @@
  * Loaded by mpv as a C plugin (`scripts=<path to this .so>`); mpv calls mpv_open_cplugin() on a
  * thread of its own. The fd in the URL is owned by the stream from open_fn on and closed in
  * close_fn (the same ownership rule as mpv's fdclose://).
+ *
+ * Only descriptors the app handed out are accepted: the app (VmdeStreamPlugin.kt) loads this
+ * same .so with System.loadLibrary — same path, same namespace, so the same instance mpv
+ * dlopen()s — and registers each proxy fd before its loadfile. open_fn takes an fd off that list
+ * (single use) and refuses any other number, so a "vmde://N" coming from anywhere else (e.g. an
+ * entry of a playlist file mpv was asked to play) can't read or close an unrelated descriptor of
+ * the app.
  */
 
 #include <errno.h>
+#include <jni.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,6 +42,56 @@
 
 /* Matches the desktop's cap and the kernel's FUSE request size for AppFuse. */
 #define READ_CHUNK (64 * 1024)
+
+/* fds registered by the app and not yet opened by mpv. Tiny: one file plays at a time. */
+#define MAX_ALLOWED 16
+static pthread_mutex_t allowed_lock = PTHREAD_MUTEX_INITIALIZER;
+static int allowed[MAX_ALLOWED];
+static int allowed_count;
+
+static void allowed_remove_at(int i)
+{
+    allowed[i] = allowed[--allowed_count];
+}
+
+/* Removes fd from the list; returns 1 if it was there. */
+static int take_allowed(int fd)
+{
+    int found = 0;
+    pthread_mutex_lock(&allowed_lock);
+    for (int i = 0; i < allowed_count; i++) {
+        if (allowed[i] == fd) {
+            allowed_remove_at(i);
+            found = 1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&allowed_lock);
+    return found;
+}
+
+__attribute__((visibility("default")))
+JNIEXPORT void JNICALL
+Java_com_vidmd_mobile_mpv_VmdeStreamPlugin_nativeAllowFd(JNIEnv *env, jclass cls, jint fd)
+{
+    (void)env;
+    (void)cls;
+    take_allowed(fd);   /* no duplicates */
+    pthread_mutex_lock(&allowed_lock);
+    if (allowed_count == MAX_ALLOWED)
+        allowed_remove_at(0);   /* stale entries of loads mpv never started — drop one */
+    allowed[allowed_count++] = fd;
+    pthread_mutex_unlock(&allowed_lock);
+}
+
+__attribute__((visibility("default")))
+JNIEXPORT void JNICALL
+Java_com_vidmd_mobile_mpv_VmdeStreamPlugin_nativeForgetFd(JNIEnv *env, jclass cls, jint fd)
+{
+    (void)env;
+    (void)cls;
+    take_allowed(fd);
+}
 
 struct vmde_stream {
     int fd;
@@ -88,6 +147,8 @@ static int open_fn(void *user_data, char *uri, mpv_stream_cb_info *info)
     long fd = strtol(begin, &end, 10);
     if (end == begin || *end != '\0' || fd < 0 || fd > INT32_MAX)
         return MPV_ERROR_LOADING_FAILED;
+    if (!take_allowed((int)fd))
+        return MPV_ERROR_LOADING_FAILED;    /* not ours to open — and not ours to close */
 
     struct stat st;
     if (fstat((int)fd, &st) != 0) {

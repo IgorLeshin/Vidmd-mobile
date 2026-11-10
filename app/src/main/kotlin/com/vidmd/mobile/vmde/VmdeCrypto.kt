@@ -9,6 +9,8 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import javax.security.auth.DestroyFailedException
+import javax.security.auth.Destroyable
 
 /** Key derivation + keystream — the desktop's `derive_key` / `key_check_value` / `_crypt_at`. */
 object VmdeCrypto {
@@ -28,7 +30,12 @@ object VmdeCrypto {
         if (pin.all { it.code < 0x80 }) {
             val spec = PBEKeySpec(pin, salt, iterations, KEY_SIZE * 8)
             try {
-                SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+                val secret = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec)
+                try {
+                    secret.encoded
+                } finally {
+                    destroyQuietly(secret)
+                }
             } finally {
                 spec.clearPassword()
             }
@@ -54,6 +61,14 @@ object VmdeCrypto {
             return t
         } finally {
             password.fill(0)
+        }
+    }
+
+    /** Best effort: most providers' keys can't be destroyed (the default throws) — then GC it is. */
+    private fun destroyQuietly(key: Destroyable) {
+        try {
+            key.destroy()
+        } catch (_: DestroyFailedException) {
         }
     }
 
@@ -89,20 +104,34 @@ object VmdeCrypto {
 /**
  * Decrypts payload bytes at arbitrary offsets (CTR mode: encryption == decryption). One
  * instance per stream; not thread-safe (the proxy-fd callbacks run on a single handler thread).
+ *
+ * Key hygiene, as far as the JCA allows: `SecretKeySpec` copies the key and the provider's
+ * cipher keeps its own expanded key, and neither can be wiped from outside. [close] drops the
+ * spec and re-keys the cipher with zeros, so the real key is left only in unreachable garbage
+ * until the GC reclaims it.
  */
 class VmdeKeystream(key: ByteArray, private val iv: ByteArray) {
-    private val keySpec = SecretKeySpec(key, "AES")
+    private var keySpec: SecretKeySpec? = SecretKeySpec(key, "AES")
     private val cipher: Cipher = Cipher.getInstance("AES/CTR/NoPadding")
     private val skipBuf = ByteArray(16)
 
     /** XOR `buf[off, off+len)` in place with the keystream starting at payload [offset]. */
     fun crypt(offset: Long, buf: ByteArray, off: Int, len: Int) {
         if (len <= 0) return
+        val spec = checkNotNull(keySpec) { "keystream closed" }
         val block = offset ushr 4
         val skip = (offset and 15).toInt()
-        cipher.init(Cipher.ENCRYPT_MODE, keySpec, IvParameterSpec(VmdeCrypto.counterBlock(iv, block)))
+        cipher.init(Cipher.ENCRYPT_MODE, spec, IvParameterSpec(VmdeCrypto.counterBlock(iv, block)))
         if (skip != 0) cipher.update(skipBuf, 0, skip, ByteArray(skip))
         val n = cipher.update(buf, off, len, buf, off)
         check(n == len) { "AES/CTR produced $n of $len bytes" }
+    }
+
+    /** Forgets the key (see the class comment for how far that goes); [crypt] fails afterwards. */
+    fun close() {
+        if (keySpec == null) return
+        keySpec = null
+        val zeros = ByteArray(VmdeCrypto.KEY_SIZE)
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(zeros, "AES"), IvParameterSpec(ByteArray(16)))
     }
 }

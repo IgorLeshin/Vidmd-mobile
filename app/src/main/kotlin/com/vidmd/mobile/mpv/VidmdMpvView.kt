@@ -159,6 +159,7 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
 
     private fun closeOwnedFd(uri: String) {
         MpvUriResolver.ownedFd(uri)?.let { fd ->
+            if (uri.startsWith(MpvUriResolver.VMDE_PREFIX)) VmdeStreamPlugin.forgetFd(fd)
             try {
                 ParcelFileDescriptor.adoptFd(fd).close()
             } catch (_: Exception) {

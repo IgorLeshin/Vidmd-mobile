@@ -223,5 +223,47 @@ class VmdeTest {
         assertThrows(VmdeLockedException::class.java) { VmdeSession.openSource(fixture("pin1234.vmde")) }
     }
 
+    @Test
+    fun `lock listeners run before keys are wiped and streams cut off`() {
+        val header = VmdeFormat.readHeader(fixture("pin1234.vmde"))
+        assertNotNull(VmdeSession.keyRing.tryPin("1234".toCharArray(), header))
+        val src = VmdeSession.openSource(fixture("pin1234.vmde"))
+        var sawPins = false
+        var readWhileLocking = -1
+        val listener = {
+            sawPins = VmdeSession.keyRing.hasPins()
+            readWhileLocking = src.read(0, 16, ByteArray(16))
+        }
+        VmdeSession.addLockListener(listener)
+        try {
+            VmdeSession.lock()
+        } finally {
+            VmdeSession.removeLockListener(listener)
+        }
+        assertTrue(sawPins)
+        assertEquals(16, readWhileLocking)
+    }
+
+    @Test
+    fun `closeAllSources cuts off streams but keeps the PINs`() {
+        val header = VmdeFormat.readHeader(fixture("pin1234.vmde"))
+        assertNotNull(VmdeSession.keyRing.tryPin("1234".toCharArray(), header))
+        val src = VmdeSession.openSource(fixture("pin1234.vmde"))
+
+        VmdeSession.closeAllSources()
+
+        assertThrows(IOException::class.java) { src.read(0, 16, ByteArray(16)) }
+        assertTrue(VmdeSession.keyRing.hasPins())
+        VmdeSession.openSource(fixture("pin1234.vmde")).close()
+    }
+
+    @Test
+    fun `a closed keystream refuses to decrypt`() {
+        val ks = VmdeKeystream(ByteArray(32) { 7 }, ByteArray(16))
+        ks.crypt(0, ByteArray(16), 0, 16)
+        ks.close()
+        assertThrows(IllegalStateException::class.java) { ks.crypt(0, ByteArray(16), 0, 16) }
+    }
+
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 }

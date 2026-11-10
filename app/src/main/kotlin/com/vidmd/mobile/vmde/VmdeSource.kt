@@ -15,8 +15,9 @@ class VmdeLockedException(path: String) : VmdeException("no known PIN unlocks $p
  * but positional (`read(offset, …)`) because that's what Android's proxy file descriptor asks
  * for. Plaintext only ever exists in the caller's buffer; nothing is written anywhere.
  *
- * [close] wipes the key and makes every later [read] fail — [VmdeSession.lock] uses that to
- * cut off a stream mpv still holds open.
+ * [close] wipes the key (this copy, and [VmdeKeystream.close] for the cipher's — see there for
+ * the JCA's limits) and makes every later [read] fail — [VmdeSession.lock] uses that to cut off
+ * a stream mpv still holds open.
  */
 class VmdeSource private constructor(
     private val path: String,
@@ -69,6 +70,7 @@ class VmdeSource private constructor(
         if (closed) return
         closed = true
         key.fill(0)
+        keystream.close()
         try {
             channel.close()
         } catch (_: IOException) {

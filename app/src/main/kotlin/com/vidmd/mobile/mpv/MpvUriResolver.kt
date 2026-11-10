@@ -23,10 +23,15 @@ class MpvUriResolver(private val context: Context) {
         if (!VmdeFormat.isVmde(file)) return path
         return try {
             val fd = VmdeProxyFd.open(context, file)
-            (if (usePlugin) VMDE_PREFIX else FD_CLOSE_PREFIX) + fd
+            if (usePlugin) {
+                VmdeStreamPlugin.allowFd(fd)
+                VMDE_PREFIX + fd
+            } else {
+                FD_CLOSE_PREFIX + fd
+            }
         } catch (e: Exception) {
-            // File name only — never key material.
-            Log.w(TAG, "cannot open protected file ${file.name}: ${e.javaClass.simpleName}")
+            // No file name (protected files' names stay out of logs), never key material.
+            Log.w(TAG, "cannot open protected file: ${e.javaClass.simpleName}")
             null
         }
     }
