@@ -2,7 +2,6 @@ package com.vidmd.mobile
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
@@ -59,7 +58,7 @@ class MainActivity : ComponentActivity() {
 /**
  * Not published on Google Play, so "all files access" (Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
  * is used instead of Storage Access Framework — plain java.io.File access, matching desktop's
- * direct filesystem walk. See plan's "Файловый доступ" section.
+ * direct filesystem walk (see the manifest comment).
  */
 @Composable
 private fun StorageAccessGate(content: @Composable () -> Unit) {
@@ -105,5 +104,4 @@ private fun StorageAccessGate(content: @Composable () -> Unit) {
     }
 }
 
-private fun hasAllFilesAccess(): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+private fun hasAllFilesAccess(): Boolean = Environment.isExternalStorageManager()

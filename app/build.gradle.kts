@@ -27,10 +27,12 @@ android {
         }
     }
 
+    // Release signing from the environment. Without VIDMD_KEYSTORE_PATH the release build is
+    // left unsigned (a signing config without a keystore would fail packageRelease instead).
+    val keystorePath: String? = System.getenv("VIDMD_KEYSTORE_PATH")
     signingConfigs {
-        create("release") {
-            val keystorePath = System.getenv("VIDMD_KEYSTORE_PATH")
-            if (keystorePath != null) {
+        if (keystorePath != null) {
+            create("release") {
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("VIDMD_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("VIDMD_KEY_ALIAS")
@@ -42,7 +44,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -101,6 +103,8 @@ val buildVmdeStreamPlugin by tasks.registering {
     val vendoredLibs = file("src/main/jniLibs")
     inputs.file(source)
     inputs.dir(file("src/main/cpp/mpv"))
+    // Linked against the vendored libmpv.so — a new libmpv must rebuild the plugin.
+    inputs.files(vmdeStreamPluginTargets.keys.map { vendoredLibs.resolve("$it/libmpv.so") })
     outputs.dir(vmdeStreamPluginDir)
     doLast {
         val hostTag = if (System.getProperty("os.name").startsWith("Windows")) "windows-x86_64"

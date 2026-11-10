@@ -10,7 +10,8 @@ import kotlinx.coroutines.launch
  *
  * The desktop's 2s reactive watchdog and 500ms periodic watchdog were added in response
  * to a specific mpv hang observed there; deliberately not ported for the Android MVP —
- * add them only if the same hang shows up here (see plan's "Открытые мелкие детали").
+ * add them only if the same hang shows up here. Note that a step stuck inside mpv would also
+ * hold up leaving the player screen: destroying mpv waits for it (see MpvGate).
  *
  * [runStep] is expected to call MPVLib.command("frame-step"/"frame-back-step") — the
  * blocking JNI call is what represents "in flight" via the coroutine Job.
