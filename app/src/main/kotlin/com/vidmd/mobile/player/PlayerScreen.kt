@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -163,6 +164,8 @@ fun PlayerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                // Same size as the mpv view above (both fill this Box).
+                .onSizeChanged { viewModel.onViewportSize(it.width, it.height) }
                 .pointerInput(Unit) {
                     detectTransformGestures { centroid, pan, zoom, _ ->
                         if (zoom != 1f) {

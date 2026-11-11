@@ -85,6 +85,9 @@ class VidmdMpvView(context: Context) : SurfaceView(context), SurfaceHolder.Callb
         MPVLib.observeProperty("time-pos", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         MPVLib.observeProperty("duration/full", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
         MPVLib.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        // Displayed aspect + rotation of the video: bound zoom/pan (see ZoomPanMath.VideoFit).
+        MPVLib.observeProperty("video-params/aspect", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+        MPVLib.observeProperty("video-params/rotate", MPVLib.MpvFormat.MPV_FORMAT_INT64)
 
         if (DiagLog.enabled) {
             // Is mpv treating the stream as network (cache + buffering pauses)? What is the

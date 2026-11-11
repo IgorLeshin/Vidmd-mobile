@@ -28,6 +28,8 @@ class MpvJniBackend(
     @Volatile private var durationMs: Long? = null
     @Volatile private var paused: Boolean = true
     @Volatile private var released = false
+    @Volatile private var aspect: Double? = null
+    @Volatile private var rotate: Long = 0
 
     // Diagnostics: throttles the chatty demuxer-cache-duration property.
     @Volatile private var lastCacheLogMs = 0L
@@ -87,6 +89,12 @@ class MpvJniBackend(
 
     override fun isPaused(): Boolean = paused
 
+    override fun videoAspect(): Double? {
+        val a = aspect ?: return null
+        // mpv's VO applies the rotation, and zoom/pan act on the rotated picture.
+        return if (rotate % 180 == 90L) 1.0 / a else a
+    }
+
     override fun setPaused(paused: Boolean) {
         this.paused = paused
         view.ifAlive { MPVLib.setPropertyBoolean("pause", paused) }
@@ -116,10 +124,12 @@ class MpvJniBackend(
     // into MPVLib or touch the UI from here.
     // Diagnostics only enqueue a string (DiagLog never blocks), so they're fine here too.
     override fun eventProperty(property: String) {
+        if (property == "video-params/aspect") aspect = null
         DiagLog.log(TAG) { "prop $property = (unavailable)" }
     }
 
     override fun eventProperty(property: String, value: Long) {
+        if (property == "video-params/rotate") rotate = value
         DiagLog.log(TAG) { "prop $property = $value" }
     }
 
@@ -135,6 +145,10 @@ class MpvJniBackend(
     override fun eventProperty(property: String, value: Double) {
         when (property) {
             "time-pos" -> positionMs = (value * 1000).toLong()
+            "video-params/aspect" -> {
+                aspect = value.takeIf { it > 0.0 }
+                DiagLog.log(TAG) { "prop $property = $value" }
+            }
             "duration/full" -> {
                 durationMs = (value * 1000).toLong()
                 DiagLog.log(TAG) { "prop $property = $value" }

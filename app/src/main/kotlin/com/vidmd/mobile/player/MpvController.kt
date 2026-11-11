@@ -40,6 +40,13 @@ class MpvController(
     private var lastRequestedStartMs: Long? = null
     private var lastRequestedPaused = false
 
+    // What bounds zoom/pan: the view's size and the video's aspect (the last one mpv reported —
+    // kept while detached, when the placeholder backend can't tell).
+    private var viewWidth = 0
+    private var viewHeight = 0
+    private var lastVideoAspect: Double? = null
+    private var fit = VideoFit.FILL
+
     // frame-step/frame-back-step block on mpv's core (seek + re-decode) — run off the main
     // thread, same reasoning as the desktop's command_async wrapping (see FrameStepController).
     val frameStep = FrameStepController(scope) { command ->
@@ -118,6 +125,7 @@ class MpvController(
      * icon, auto-hide and tap actions must follow that, not just the user's own toggles.
      */
     fun syncPlayState() {
+        refreshFit()
         if (!hasFile) return
         _isPlaying.value = !backend.isPaused()
     }
@@ -146,16 +154,44 @@ class MpvController(
 
     fun seekBy(deltaMs: Long) = backend.seekBy(deltaMs)
 
-    /** Pinch-zoom step; focus fractions are the gesture centroid relative to the view center. */
+    /** The video view's size in pixels (pinch/drag fractions are relative to it). */
+    fun onViewportSize(width: Int, height: Int) {
+        viewWidth = width
+        viewHeight = height
+        refreshFit()
+    }
+
+    /**
+     * Pinch-zoom step; focus fractions are the gesture centroid relative to the view center,
+     * in view-size fractions.
+     */
     fun onScale(factor: Double, focusXFrac: Double, focusYFrac: Double) {
-        _zoomPan.value = ZoomPanMath.zoomAt(_zoomPan.value, factor, focusXFrac, focusYFrac)
+        refreshFit()
+        _zoomPan.value = ZoomPanMath.zoomAt(_zoomPan.value, factor, focusXFrac, focusYFrac, fit)
         applyView()
     }
 
-    /** Drag-to-pan; only meaningful once zoom > 1 (PlayerScreen gates this). */
+    /** Drag-to-pan by view-size fractions; only meaningful once zoom > 1 (PlayerScreen gates this). */
     fun onDrag(dxFrac: Double, dyFrac: Double) {
-        _zoomPan.value = ZoomPanMath.panBy(_zoomPan.value, dxFrac, dyFrac)
+        refreshFit()
+        _zoomPan.value = ZoomPanMath.panBy(_zoomPan.value, dxFrac, dyFrac, fit)
         applyView()
+    }
+
+    /**
+     * Recomputes how much of the view the video fills; when that changed (screen rotated, a
+     * video of another shape loaded) re-clamps pan so no edge is left dragged inside the view.
+     */
+    private fun refreshFit() {
+        backend.videoAspect()?.let { lastVideoAspect = it }
+        val newFit = VideoFit.of(lastVideoAspect, viewWidth, viewHeight)
+        if (newFit == fit) return
+        fit = newFit
+        val clamped = ZoomPanMath.clampPan(_zoomPan.value, fit)
+        if (clamped != _zoomPan.value) {
+            _zoomPan.value = clamped
+            applyView()
+        }
     }
 
     fun resetZoom() {

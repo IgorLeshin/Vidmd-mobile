@@ -257,6 +257,8 @@ class PlayerViewModel(
 
     fun onDrag(dxFrac: Double, dyFrac: Double) = controller.onDrag(dxFrac, dyFrac)
 
+    fun onViewportSize(width: Int, height: Int) = controller.onViewportSize(width, height)
+
     fun resetZoom() = controller.resetZoom()
 
     fun onTap(zone: TapZone) = tapClassifier.registerTap(zone)

@@ -24,4 +24,10 @@ interface MpvBackend {
     fun setPaused(paused: Boolean)
     fun seekTo(ms: Long)
     fun seekBy(deltaMs: Long)
+
+    /**
+     * The video's displayed width / height (after rotation), from a cached observer value —
+     * null while no file is loaded or the backend can't tell. Used to bound zoom/pan.
+     */
+    fun videoAspect(): Double? = null
 }

@@ -17,6 +17,7 @@ class MpvControllerTest {
         val strings = mutableMapOf<String, String>()
         var position: Long? = null
         var pausedFlag = true
+        var aspect: Double? = null
 
         override fun loadFile(path: String, startMs: Long?) { loads += path to startMs }
         override fun command(vararg args: String) { commands += args.toList() }
@@ -28,6 +29,22 @@ class MpvControllerTest {
         override fun setPaused(paused: Boolean) { pausedFlag = paused }
         override fun seekTo(ms: Long) {}
         override fun seekBy(deltaMs: Long) {}
+        override fun videoAspect(): Double? = aspect
+    }
+
+    @Test
+    fun `rotating the screen re-clamps pan to the new bounds`() {
+        val backend = FakeBackend().apply { aspect = 16.0 / 9.0 }
+        val controller = MpvController(backend, TestScope())
+        controller.onViewportSize(1920, 1080)          // landscape: the video fills the screen
+        controller.onScale(4.0, 0.0, 0.0)
+        controller.onDrag(0.0, 10.0)                    // drag down as far as it goes
+        assertEquals(ZoomPanMath.maxPan(4.0), controller.zoomPan.value.panY, 1e-9)
+
+        controller.onViewportSize(1080, 1920)          // portrait: the video is a band across it
+        val fitY = VideoFit.of(16.0 / 9.0, 1080, 1920).y
+        assertEquals(ZoomPanMath.maxPan(4.0, fitY), controller.zoomPan.value.panY, 1e-9)
+        assertEquals(controller.zoomPan.value.panY, backend.doubles["video-pan-y"]!!, 1e-9)
     }
 
     @Test
