@@ -34,7 +34,7 @@ class ZoomPanMathTest {
     @Test
     fun `at maxPan the video edge sits exactly at the window edge`() {
         for (fit in listOf(1.0, 0.6, 0.3)) {
-            for (zoom in listOf(1.5, 2.0, 4.0, 8.0)) {
+            for (zoom in listOf(1.5, 2.0, 4.0, 8.0, 16.0)) {
                 if (zoom * fit <= 1.0) continue
                 val m = ZoomPanMath.maxPan(zoom, fit)
                 // Panned right as far as allowed: the video's left edge is at the window's left edge.
@@ -91,8 +91,8 @@ class ZoomPanMathTest {
         val zoomedIn = ZoomPanMath.zoomAt(ZoomPanState(), factor = 1.25, focusXFrac = 0.1, focusYFrac = 0.0)
         assertClose(1.25, zoomedIn.zoom)
 
-        val overCap = ZoomPanMath.zoomAt(ZoomPanState(zoom = 8.0), factor = 2.0, focusXFrac = 0.0, focusYFrac = 0.0)
-        assertClose(8.0, overCap.zoom)
+        val overCap = ZoomPanMath.zoomAt(ZoomPanState(zoom = ZoomPanState.MAX_ZOOM), factor = 2.0, focusXFrac = 0.0, focusYFrac = 0.0)
+        assertClose(ZoomPanState.MAX_ZOOM, overCap.zoom)
     }
 
     @Test

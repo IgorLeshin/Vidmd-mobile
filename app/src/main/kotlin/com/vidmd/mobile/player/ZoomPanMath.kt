@@ -13,7 +13,7 @@ data class ZoomPanState(
 ) {
     companion object {
         const val MIN_ZOOM = 1.0
-        const val MAX_ZOOM = 8.0
+        const val MAX_ZOOM = 16.0
     }
 }
 
