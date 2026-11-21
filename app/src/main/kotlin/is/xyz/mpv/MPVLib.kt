@@ -1,5 +1,6 @@
-// Vendored verbatim from mpv-android (https://github.com/mpv-android/mpv-android, GPLv2),
-// tag 2026-08-11. The package name below is load-bearing: libplayer.so registers its JNI
+// Vendored verbatim from mpv-android (https://github.com/mpv-android/mpv-android), tag 2026-08-11.
+// MIT License, Copyright (c) 2016 Ilya Zhuravlev, Copyright (c) 2016 sfan5 — full text in
+// THIRD_PARTY_NOTICES.md. The package name below is load-bearing: libplayer.so registers its JNI
 // natives as Java_is_xyz_mpv_MPVLib_* (confirmed via `strings` on the vendored .so), so this
 // class must stay at exactly this package for the native bindings to resolve. See
 // MpvBackend's doc comment (app/src/main/kotlin/com/vidmd/mobile/mpv/) for how the rest of
