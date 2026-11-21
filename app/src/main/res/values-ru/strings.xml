@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_access_rationale">Vidmd нужен полный доступ к хранилищу, чтобы находить видео по содержимому, а не только по расширению.</string>
+    <string name="storage_access_grant">Предоставить доступ</string>
+
+    <string name="browser_storage_title">Хранилище</string>
+    <string name="browser_root_internal">Внутренняя память</string>
+    <string name="browser_root_removable">SD-карта</string>
+    <string name="browser_root_removable_n">SD-карта %1$d</string>
+    <string name="cd_up">Вверх</string>
+    <string name="cd_protected_video">Защищённое видео</string>
+
+    <string name="cd_open_browser">Открыть обзор файлов</string>
+    <string name="cd_jump_back">Прыжок назад</string>
+    <string name="cd_prev_frame">Предыдущий кадр</string>
+    <string name="cd_play">Воспроизвести</string>
+    <string name="cd_pause">Пауза</string>
+    <string name="cd_next_frame">Следующий кадр</string>
+    <string name="cd_jump_forward">Прыжок вперёд</string>
+    <string name="cd_loop_on">Повторять видео</string>
+    <string name="cd_loop_off">Выключить повтор</string>
+    <string name="cd_reset_zoom">Сбросить масштаб</string>
+    <string name="cd_settings">Настройки</string>
+
+    <string name="protected_title">Защищённый файл</string>
+    <string name="protected_open_failed">Не удалось открыть защищённый файл %1$s:\n%2$s</string>
+    <string name="protected_reason_corrupt">файл повреждён или создан неподдерживаемой версией программы</string>
+    <string name="protected_reason_read_error">ошибка чтения файла</string>
+    <string name="pin_wrong">Неверный PIN.</string>
+    <string name="pin_prompt">Введите PIN для защищённого файла\n%1$s</string>
+    <string name="pin_label">PIN</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Отмена</string>
+
+    <string name="settings_title">Настройки</string>
+    <string name="cd_back">Назад</string>
+    <string name="settings_language">Язык</string>
+    <string name="settings_language_system">Как в системе</string>
+    <string name="settings_jump">Прыжок вперёд/назад</string>
+    <string name="settings_jump_value">%1$d с</string>
+    <string name="cd_decrease">Уменьшить</string>
+    <string name="cd_increase">Увеличить</string>
+    <string name="settings_debug">Отладка</string>
+    <string name="settings_diag_log">Диагностический лог</string>
+    <string name="settings_diag_log_writing">Пишется в %1$s</string>
+    <string name="settings_diag_log_hint">Файл появится в %1$s. В лог не попадают видео, кадры, PIN и имена файлов.</string>
+</resources>

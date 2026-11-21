@@ -238,10 +238,10 @@ class PlayerViewModel(
         }
     }
 
-    private fun describe(e: Throwable): String = when (e) {
-        is VmdeException -> "файл повреждён или создан неподдерживаемой версией программы"
-        is IOException -> "ошибка чтения файла"
-        else -> e.javaClass.simpleName
+    private fun describe(e: Throwable): ProtectedFileError = when (e) {
+        is VmdeException -> ProtectedFileError.Corrupt
+        is IOException -> ProtectedFileError.ReadError
+        else -> ProtectedFileError.Other(e.javaClass.simpleName)
     }
 
     fun togglePlayPause() = controller.togglePlayPause()

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -89,7 +90,7 @@ private fun StorageAccessGate(content: @Composable () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Vidmd needs full storage access to browse video files by content, not just by extension.")
+        Text(stringResource(R.string.storage_access_rationale))
         Button(
             onClick = {
                 val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
@@ -99,7 +100,7 @@ private fun StorageAccessGate(content: @Composable () -> Unit) {
             },
             modifier = Modifier.padding(top = 16.dp),
         ) {
-            Text("Grant access")
+            Text(stringResource(R.string.storage_access_grant))
         }
     }
 }

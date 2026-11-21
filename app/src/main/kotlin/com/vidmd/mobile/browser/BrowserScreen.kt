@@ -26,8 +26,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vidmd.mobile.R
 
 /** Same blue the desktop's playlist uses for protected entries (QColor(60, 130, 220)). */
 private val PROTECTED_COLOR = Color(0xFF3C82DC)
@@ -52,11 +54,11 @@ fun BrowserScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(currentDir?.let { dir -> dir.name.ifEmpty { dir.path } } ?: "Хранилище") },
+                title = { Text(currentDir?.let { dir -> dir.name.ifEmpty { dir.path } } ?: stringResource(R.string.browser_storage_title)) },
                 navigationIcon = {
                     if (canGoUp) {
                         IconButton(onClick = viewModel::goUp) {
-                            Icon(Icons.Filled.ArrowUpward, contentDescription = "Up")
+                            Icon(Icons.Filled.ArrowUpward, contentDescription = stringResource(R.string.cd_up))
                         }
                     }
                 },
@@ -84,12 +86,19 @@ fun BrowserScreen(
                         entry.isVideo -> Icons.Filled.Movie
                         else -> Icons.AutoMirrored.Filled.InsertDriveFile
                     }
+                    val name = when (val root = entry.storageRoot) {
+                        null -> entry.name
+                        StorageRoot.Internal -> stringResource(R.string.browser_root_internal)
+                        is StorageRoot.Removable -> root.number
+                            ?.let { stringResource(R.string.browser_root_removable_n, it) }
+                            ?: stringResource(R.string.browser_root_removable)
+                    }
                     if (entry.isProtected) {
-                        Icon(icon, contentDescription = "Protected video", tint = PROTECTED_COLOR)
-                        Text(entry.name, color = PROTECTED_COLOR)
+                        Icon(icon, contentDescription = stringResource(R.string.cd_protected_video), tint = PROTECTED_COLOR)
+                        Text(name, color = PROTECTED_COLOR)
                     } else {
                         Icon(icon, contentDescription = null)
-                        Text(entry.name)
+                        Text(name)
                     }
                 }
             }

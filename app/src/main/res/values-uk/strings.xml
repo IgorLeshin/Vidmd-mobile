@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_access_rationale">Vidmd потрібен повний доступ до сховища, щоб знаходити відео за вмістом, а не лише за розширенням.</string>
+    <string name="storage_access_grant">Надати доступ</string>
+
+    <string name="browser_storage_title">Сховище</string>
+    <string name="browser_root_internal">Внутрішня пам’ять</string>
+    <string name="browser_root_removable">SD-карта</string>
+    <string name="browser_root_removable_n">SD-карта %1$d</string>
+    <string name="cd_up">Вгору</string>
+    <string name="cd_protected_video">Захищене відео</string>
+
+    <string name="cd_open_browser">Відкрити огляд файлів</string>
+    <string name="cd_jump_back">Стрибок назад</string>
+    <string name="cd_prev_frame">Попередній кадр</string>
+    <string name="cd_play">Відтворити</string>
+    <string name="cd_pause">Пауза</string>
+    <string name="cd_next_frame">Наступний кадр</string>
+    <string name="cd_jump_forward">Стрибок уперед</string>
+    <string name="cd_loop_on">Повторювати відео</string>
+    <string name="cd_loop_off">Вимкнути повтор</string>
+    <string name="cd_reset_zoom">Скинути масштаб</string>
+    <string name="cd_settings">Налаштування</string>
+
+    <string name="protected_title">Захищений файл</string>
+    <string name="protected_open_failed">Не вдалося відкрити захищений файл %1$s:\n%2$s</string>
+    <string name="protected_reason_corrupt">файл пошкоджено або створено непідтримуваною версією програми</string>
+    <string name="protected_reason_read_error">помилка читання файлу</string>
+    <string name="pin_wrong">Невірний PIN.</string>
+    <string name="pin_prompt">Введіть PIN для захищеного файлу\n%1$s</string>
+    <string name="pin_label">PIN</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Скасувати</string>
+
+    <string name="settings_title">Налаштування</string>
+    <string name="cd_back">Назад</string>
+    <string name="settings_language">Мова</string>
+    <string name="settings_language_system">Як у системі</string>
+    <string name="settings_jump">Стрибок уперед/назад</string>
+    <string name="settings_jump_value">%1$d с</string>
+    <string name="cd_decrease">Зменшити</string>
+    <string name="cd_increase">Збільшити</string>
+    <string name="settings_debug">Налагодження</string>
+    <string name="settings_diag_log">Діагностичний журнал</string>
+    <string name="settings_diag_log_writing">Записується в %1$s</string>
+    <string name="settings_diag_log_hint">Файл з’явиться в %1$s. До журналу не потрапляють відео, кадри, PIN та імена файлів.</string>
+</resources>

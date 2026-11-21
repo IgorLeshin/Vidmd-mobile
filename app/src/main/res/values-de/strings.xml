@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_access_rationale">Vidmd benötigt vollen Speicherzugriff, um Videodateien anhand ihres Inhalts zu finden, nicht nur anhand der Dateiendung.</string>
+    <string name="storage_access_grant">Zugriff erlauben</string>
+
+    <string name="browser_storage_title">Speicher</string>
+    <string name="browser_root_internal">Interner Speicher</string>
+    <string name="browser_root_removable">SD-Karte</string>
+    <string name="browser_root_removable_n">SD-Karte %1$d</string>
+    <string name="cd_up">Nach oben</string>
+    <string name="cd_protected_video">Geschütztes Video</string>
+
+    <string name="cd_open_browser">Dateiauswahl öffnen</string>
+    <string name="cd_jump_back">Zurückspringen</string>
+    <string name="cd_prev_frame">Vorheriges Bild</string>
+    <string name="cd_play">Wiedergabe</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_next_frame">Nächstes Bild</string>
+    <string name="cd_jump_forward">Vorspringen</string>
+    <string name="cd_loop_on">Video wiederholen</string>
+    <string name="cd_loop_off">Wiederholung aus</string>
+    <string name="cd_reset_zoom">Zoom zurücksetzen</string>
+    <string name="cd_settings">Einstellungen</string>
+
+    <string name="protected_title">Geschützte Datei</string>
+    <string name="protected_open_failed">Die geschützte Datei %1$s konnte nicht geöffnet werden:\n%2$s</string>
+    <string name="protected_reason_corrupt">Die Datei ist beschädigt oder wurde mit einer nicht unterstützten Programmversion erstellt</string>
+    <string name="protected_reason_read_error">Fehler beim Lesen der Datei</string>
+    <string name="pin_wrong">Falsche PIN.</string>
+    <string name="pin_prompt">PIN für die geschützte Datei eingeben\n%1$s</string>
+    <string name="pin_label">PIN</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Abbrechen</string>
+
+    <string name="settings_title">Einstellungen</string>
+    <string name="cd_back">Zurück</string>
+    <string name="settings_language">Sprache</string>
+    <string name="settings_language_system">Systemsprache</string>
+    <string name="settings_jump">Sprung vor/zurück</string>
+    <string name="settings_jump_value">%1$d s</string>
+    <string name="cd_decrease">Verringern</string>
+    <string name="cd_increase">Erhöhen</string>
+    <string name="settings_debug">Fehlersuche</string>
+    <string name="settings_diag_log">Diagnoseprotokoll</string>
+    <string name="settings_diag_log_writing">Wird geschrieben nach %1$s</string>
+    <string name="settings_diag_log_hint">Die Datei erscheint in %1$s. Das Protokoll enthält keine Videos, Bilder, PINs oder Dateinamen.</string>
+</resources>

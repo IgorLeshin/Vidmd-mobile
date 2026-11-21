@@ -62,11 +62,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.vidmd.mobile.R
 import com.vidmd.mobile.mpv.MpvJniBackend
 import com.vidmd.mobile.mpv.VidmdMpvView
 
@@ -207,39 +209,39 @@ fun PlayerScreen(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     IconButton(onClick = onBrowse) {
-                        Icon(Icons.Filled.Folder, contentDescription = "Open browser", tint = Color.White)
+                        Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.cd_open_browser), tint = Color.White)
                     }
                     IconButton(onClick = viewModel::jumpBack) {
-                        Icon(Icons.Filled.FastRewind, contentDescription = "Jump back", tint = Color.White)
+                        Icon(Icons.Filled.FastRewind, contentDescription = stringResource(R.string.cd_jump_back), tint = Color.White)
                     }
                     IconButton(onClick = viewModel::prevFrame) {
-                        Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous frame", tint = Color.White)
+                        Icon(Icons.Filled.SkipPrevious, contentDescription = stringResource(R.string.cd_prev_frame), tint = Color.White)
                     }
                     IconButton(onClick = viewModel::togglePlayPause) {
                         Icon(
                             if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
                             tint = Color.White,
                         )
                     }
                     IconButton(onClick = viewModel::nextFrame) {
-                        Icon(Icons.Filled.SkipNext, contentDescription = "Next frame", tint = Color.White)
+                        Icon(Icons.Filled.SkipNext, contentDescription = stringResource(R.string.cd_next_frame), tint = Color.White)
                     }
                     IconButton(onClick = viewModel::jumpForward) {
-                        Icon(Icons.Filled.FastForward, contentDescription = "Jump forward", tint = Color.White)
+                        Icon(Icons.Filled.FastForward, contentDescription = stringResource(R.string.cd_jump_forward), tint = Color.White)
                     }
                     IconButton(onClick = viewModel::toggleLoop) {
                         Icon(
                             Icons.Filled.Repeat,
-                            contentDescription = if (isLooping) "Disable loop" else "Loop video",
+                            contentDescription = stringResource(if (isLooping) R.string.cd_loop_off else R.string.cd_loop_on),
                             tint = if (isLooping) Color.Cyan else Color.White,
                         )
                     }
                     IconButton(onClick = viewModel::resetZoom) {
-                        Icon(Icons.Filled.ZoomOutMap, contentDescription = "Reset zoom", tint = Color.White)
+                        Icon(Icons.Filled.ZoomOutMap, contentDescription = stringResource(R.string.cd_reset_zoom), tint = Color.White)
                     }
                     IconButton(onClick = onSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings), tint = Color.White)
                     }
                 }
             }
@@ -254,9 +256,16 @@ fun PlayerScreen(
         )
         is ProtectedFileState.Error -> AlertDialog(
             onDismissRequest = onBrowse,
-            title = { Text("Защищённый файл") },
-            text = { Text("Не удалось открыть защищённый файл ${state.fileName}:\n${state.reason}") },
-            confirmButton = { TextButton(onClick = onBrowse) { Text("OK") } },
+            title = { Text(stringResource(R.string.protected_title)) },
+            text = {
+                val reason = when (val r = state.reason) {
+                    ProtectedFileError.Corrupt -> stringResource(R.string.protected_reason_corrupt)
+                    ProtectedFileError.ReadError -> stringResource(R.string.protected_reason_read_error)
+                    is ProtectedFileError.Other -> r.name
+                }
+                Text(stringResource(R.string.protected_open_failed, state.fileName, reason))
+            },
+            confirmButton = { TextButton(onClick = onBrowse) { Text(stringResource(R.string.ok)) } },
         )
         ProtectedFileState.None -> Unit
     }
@@ -278,18 +287,18 @@ private fun PinDialog(
     val submit = { if (!state.checking) onSubmit(pin) }
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Защищённый файл") },
+        title = { Text(stringResource(R.string.protected_title)) },
         text = {
             Column {
-                if (state.wrongPin) Text("Неверный PIN.", color = Color(0xFFE53935))
-                Text("Введите PIN для защищённого файла\n${state.fileName}")
+                if (state.wrongPin) Text(stringResource(R.string.pin_wrong), color = Color(0xFFE53935))
+                Text(stringResource(R.string.pin_prompt, state.fileName))
                 Spacer(Modifier.size(12.dp))
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { pin = it },
                     enabled = !state.checking,
                     singleLine = true,
-                    label = { Text("PIN") },
+                    label = { Text(stringResource(R.string.pin_label)) },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -301,8 +310,8 @@ private fun PinDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = submit, enabled = !state.checking) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Отмена") } },
+        confirmButton = { TextButton(onClick = submit, enabled = !state.checking) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

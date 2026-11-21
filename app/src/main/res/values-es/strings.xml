@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_access_rationale">Vidmd necesita acceso completo al almacenamiento para encontrar los vídeos por su contenido, no solo por su extensión.</string>
+    <string name="storage_access_grant">Conceder acceso</string>
+
+    <string name="browser_storage_title">Almacenamiento</string>
+    <string name="browser_root_internal">Almacenamiento interno</string>
+    <string name="browser_root_removable">Tarjeta SD</string>
+    <string name="browser_root_removable_n">Tarjeta SD %1$d</string>
+    <string name="cd_up">Subir</string>
+    <string name="cd_protected_video">Vídeo protegido</string>
+
+    <string name="cd_open_browser">Abrir explorador</string>
+    <string name="cd_jump_back">Saltar atrás</string>
+    <string name="cd_prev_frame">Fotograma anterior</string>
+    <string name="cd_play">Reproducir</string>
+    <string name="cd_pause">Pausa</string>
+    <string name="cd_next_frame">Fotograma siguiente</string>
+    <string name="cd_jump_forward">Saltar adelante</string>
+    <string name="cd_loop_on">Repetir vídeo</string>
+    <string name="cd_loop_off">Desactivar repetición</string>
+    <string name="cd_reset_zoom">Restablecer zoom</string>
+    <string name="cd_settings">Ajustes</string>
+
+    <string name="protected_title">Archivo protegido</string>
+    <string name="protected_open_failed">No se pudo abrir el archivo protegido %1$s:\n%2$s</string>
+    <string name="protected_reason_corrupt">el archivo está dañado o se creó con una versión no compatible del programa</string>
+    <string name="protected_reason_read_error">error al leer el archivo</string>
+    <string name="pin_wrong">PIN incorrecto.</string>
+    <string name="pin_prompt">Introduce el PIN del archivo protegido\n%1$s</string>
+    <string name="pin_label">PIN</string>
+    <string name="ok">Aceptar</string>
+    <string name="cancel">Cancelar</string>
+
+    <string name="settings_title">Ajustes</string>
+    <string name="cd_back">Atrás</string>
+    <string name="settings_language">Idioma</string>
+    <string name="settings_language_system">Idioma del sistema</string>
+    <string name="settings_jump">Salto adelante/atrás</string>
+    <string name="settings_jump_value">%1$d s</string>
+    <string name="cd_decrease">Reducir</string>
+    <string name="cd_increase">Aumentar</string>
+    <string name="settings_debug">Depuración</string>
+    <string name="settings_diag_log">Registro de diagnóstico</string>
+    <string name="settings_diag_log_writing">Escribiendo en %1$s</string>
+    <string name="settings_diag_log_hint">El archivo aparecerá en %1$s. El registro no contiene vídeos, fotogramas, PIN ni nombres de archivo.</string>
+</resources>

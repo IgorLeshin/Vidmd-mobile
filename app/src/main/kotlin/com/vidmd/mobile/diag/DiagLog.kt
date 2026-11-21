@@ -15,7 +15,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Opt-in diagnostic log (Settings → "Диагностический лог") — the mobile counterpart of the
+ * Opt-in diagnostic log (Settings → "Diagnostic log") — the mobile counterpart of the
  * desktop's `player/debug_log.py`, written to a plain text file the user can copy off the phone
  * without adb: `Download/Vidmd/vidmd_diag_<timestamp>.log`.
  *

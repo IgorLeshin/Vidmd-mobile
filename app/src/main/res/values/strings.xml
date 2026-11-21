@@ -1,4 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Default (English) strings, also the fallback for system languages not listed in
+     xml/locales_config.xml. Each values-<lang>/strings.xml must carry every key below. -->
 <resources>
-    <string name="app_name">Vidmd</string>
+    <string name="app_name" translatable="false">Vidmd</string>
+
+    <!-- Storage access gate (MainActivity) -->
+    <string name="storage_access_rationale">Vidmd needs full storage access to browse video files by content, not just by extension.</string>
+    <string name="storage_access_grant">Grant access</string>
+
+    <!-- Browser -->
+    <string name="browser_storage_title">Storage</string>
+    <string name="browser_root_internal">Internal storage</string>
+    <string name="browser_root_removable">SD card</string>
+    <string name="browser_root_removable_n">SD card %1$d</string>
+    <string name="cd_up">Up</string>
+    <string name="cd_protected_video">Protected video</string>
+
+    <!-- Player controls (content descriptions) -->
+    <string name="cd_open_browser">Open browser</string>
+    <string name="cd_jump_back">Jump back</string>
+    <string name="cd_prev_frame">Previous frame</string>
+    <string name="cd_play">Play</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_next_frame">Next frame</string>
+    <string name="cd_jump_forward">Jump forward</string>
+    <string name="cd_loop_on">Loop video</string>
+    <string name="cd_loop_off">Disable loop</string>
+    <string name="cd_reset_zoom">Reset zoom</string>
+    <string name="cd_settings">Settings</string>
+
+    <!-- Protected files -->
+    <string name="protected_title">Protected file</string>
+    <string name="protected_open_failed">Could not open the protected file %1$s:\n%2$s</string>
+    <string name="protected_reason_corrupt">the file is damaged or was created by an unsupported version of the program</string>
+    <string name="protected_reason_read_error">file read error</string>
+    <string name="pin_wrong">Wrong PIN.</string>
+    <string name="pin_prompt">Enter the PIN for the protected file\n%1$s</string>
+    <string name="pin_label">PIN</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="cd_back">Back</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_jump">Jump back/forward</string>
+    <string name="settings_jump_value">%1$d s</string>
+    <string name="cd_decrease">Decrease</string>
+    <string name="cd_increase">Increase</string>
+    <string name="settings_debug">Debugging</string>
+    <string name="settings_diag_log">Diagnostic log</string>
+    <string name="settings_diag_log_writing">Writing to %1$s</string>
+    <string name="settings_diag_log_hint">The file will appear in %1$s. The log never contains video, frames, PINs or file names.</string>
 </resources>

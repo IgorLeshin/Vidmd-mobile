@@ -12,9 +12,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private const val ROOT_INTERNAL_LABEL = "Внутренняя память"
-private const val ROOT_REMOVABLE_LABEL = "SD-карта"
-
 /**
  * currentDir == null means "storage picker" — the virtual top level listing each mounted
  * volume (see FileRepository.listStorageRoots), since a single Environment.getExternalStorageDirectory()
@@ -68,11 +65,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private fun rootEntries(): List<FileEntry> =
         roots.mapIndexed { index, root ->
-            val label = when {
-                index == 0 -> ROOT_INTERNAL_LABEL
-                roots.size == 2 -> ROOT_REMOVABLE_LABEL
-                else -> "$ROOT_REMOVABLE_LABEL ${index}"
+            val kind = when {
+                index == 0 -> StorageRoot.Internal
+                roots.size == 2 -> StorageRoot.Removable(null)
+                else -> StorageRoot.Removable(index)
             }
-            FileEntry(path = root.absolutePath, name = label, isDirectory = true, isVideo = false)
+            FileEntry(
+                path = root.absolutePath,
+                name = root.name,
+                isDirectory = true,
+                isVideo = false,
+                storageRoot = kind,
+            )
         }
 }

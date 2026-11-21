@@ -13,5 +13,16 @@ sealed interface ProtectedFileState {
     ) : ProtectedFileState
 
     /** Corrupt / unsupported / unreadable file — can't be played. */
-    data class Error(val fileName: String, val reason: String) : ProtectedFileState
+    data class Error(val fileName: String, val reason: ProtectedFileError) : ProtectedFileState
+}
+
+/** Why a protected file can't be opened — turned into localized text by the UI. */
+sealed interface ProtectedFileError {
+    /** Bad header: corrupt, or written by an unsupported version of the desktop app. */
+    data object Corrupt : ProtectedFileError
+
+    data object ReadError : ProtectedFileError
+
+    /** Anything else, shown by its exception class name. */
+    data class Other(val name: String) : ProtectedFileError
 }
