@@ -1,0 +1,12 @@
+# Normalize text to LF in the repository; check out native line endings.
+* text=auto
+# Shell script must stay LF on every platform, batch files CRLF.
+gradlew text eol=lf
+*.bat   text eol=crlf
+# Binaries: never touch.
+*.so    binary
+*.jar   binary
+*.png   binary
+*.webp  binary
+*.vmde  binary
+*.bin   binary
