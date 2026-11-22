@@ -20,8 +20,17 @@ android {
         applicationId = "com.vidmd.mobile"
         minSdk = 35
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI release builds pass the tag's version (`-Pvidmd.versionName=1.2.3`, from tag v1.2.3);
+        // versionCode is derived from it (1.2.3 → 10203) so every release installs over the last.
+        val ciVersion = (findProperty("vidmd.versionName") as String?)?.takeIf { it.isNotBlank() }
+        versionName = ciVersion ?: "0.1.0"
+        versionCode = ciVersion?.let { v ->
+            val parts = v.split('.').map { it.toIntOrNull() }
+            require(parts.size == 3 && parts.all { it != null && it in 0..99 }) {
+                "vidmd.versionName must be X.Y.Z, each 0..99: $v"
+            }
+            parts[0]!! * 10000 + parts[1]!! * 100 + parts[2]!!
+        } ?: 1
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {

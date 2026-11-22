@@ -24,6 +24,8 @@ Unit tests live under `app/src/test/kotlin/...` and cover only pure logic (no An
 
 The debug/release build also needs **NDK `30.0.16248370`** installed in the SDK (`ndk/30.0.16248370`), for the `vmde://` plugin — see **Native mpv binding**.
 
+CI (`.github/workflows/`): `ci.yml` runs `testDebugUnitTest lintDebug assembleDebug` on pushes to `main` and PRs; `release.yml` on a `vX.Y.Z` tag builds a signed release (keystore from repo secrets → `VIDMD_*` env), passes `-Pvidmd.versionName=X.Y.Z` (→ `versionCode` X·10000+Y·100+Z, see `app/build.gradle.kts`; local builds stay 0.1.0/1) and attaches the APK plus the GPL source archives of mpv-android/mpv/FFmpeg — keep those refs in step with `THIRD_PARTY_NOTICES.md`.
+
 Release signing reads `keystore.properties` in the project root (git-ignored — never commit it or print its contents; template: `keystore.properties.example`), falling back to the `VIDMD_KEYSTORE_PATH` / `VIDMD_KEYSTORE_PASSWORD` / `VIDMD_KEY_ALIAS` / `VIDMD_KEY_PASSWORD` environment variables (see `app/build.gradle.kts`); with neither, release builds are unsigned (`app-release-unsigned.apk`, not installable).
 
 ## Native mpv binding

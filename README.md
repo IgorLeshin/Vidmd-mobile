@@ -1,5 +1,7 @@
 # Vidmd Mobile
 
+[![CI](https://github.com/IgorLeshin/vidmd-mobile/actions/workflows/ci.yml/badge.svg)](https://github.com/IgorLeshin/vidmd-mobile/actions/workflows/ci.yml)
+
 A frame-accurate video review player for Android, built with Kotlin and Jetpack Compose on
 top of [libmpv](https://mpv.io/) (via [mpv-android](https://github.com/mpv-android/mpv-android)).
 It is a mobile port of the Vidmd desktop player.
@@ -49,6 +51,25 @@ Copy `keystore.properties.example` to `keystore.properties` (git-ignored) and fi
 keystore path, alias and passwords. Alternatively, set the environment variables
 `VIDMD_KEYSTORE_PATH`, `VIDMD_KEYSTORE_PASSWORD`, `VIDMD_KEY_ALIAS` and
 `VIDMD_KEY_PASSWORD`. Without either, `assembleRelease` produces an unsigned APK.
+
+### Releases (CI)
+
+Every push to `main` and every pull request runs unit tests, lint and a debug build
+([`ci.yml`](.github/workflows/ci.yml)); the debug APK is kept as a workflow artifact for 14 days.
+
+Pushing a tag `vX.Y.Z` builds a signed release APK and publishes it as a GitHub Release
+([`release.yml`](.github/workflows/release.yml)):
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The version comes from the tag: `versionName` 0.2.0, `versionCode` 200 (X·10000 + Y·100 + Z,
+so each part is 0..99). Signing uses the repository secrets `VIDMD_KEYSTORE_BASE64` (the
+`.jks`, base64-encoded), `VIDMD_KEYSTORE_PASSWORD`, `VIDMD_KEY_ALIAS` and `VIDMD_KEY_PASSWORD`.
+Each release also carries the source archives of the bundled GPL libraries (mpv-android, mpv,
+FFmpeg).
 
 ## Project layout
 
