@@ -1,6 +1,6 @@
 # Vidmd Mobile
 
-[![CI](https://github.com/IgorLeshin/vidmd-mobile/actions/workflows/ci.yml/badge.svg)](https://github.com/IgorLeshin/vidmd-mobile/actions/workflows/ci.yml)
+[![CI](https://github.com/IgorLeshin/Vidmd-mobile/actions/workflows/ci.yml/badge.svg)](https://github.com/IgorLeshin/Vidmd-mobile/actions/workflows/ci.yml)
 
 A frame-accurate video review player for Android, built with Kotlin and Jetpack Compose on
 top of [libmpv](https://mpv.io/) (via [mpv-android](https://github.com/mpv-android/mpv-android)).
